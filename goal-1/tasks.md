@@ -122,15 +122,16 @@
 - 100% 信心：是。Task 10 的每项本地可验证验收条件均有当前代码、既有协议定向测试、新增跨协议矩阵、重复测试、race、双目标构建或两种运行模式实跑证据；唯一未执行项是验收条件已明确允许在无凭据时记录为部署后验证的真实 Cloudflare live smoke。
 
 ### Task 11: 编写部署与使用文档
-- 状态：待处理
+- 状态：已完成
 - 验收条件：README 分别说明原生 Go 服务器与 Go/Wasm Worker 的构建和部署要求、Cloudflare 权限、服务器环境变量、`wrangler secret put` 配置、全部端点的 curl 与主流 SDK 示例、模型命名、流式差异、Workers Free Neurons 日额度与按模型 token 换算、限制、故障排查和密钥轮换；示例经自动检查且不含真实 secret；最终交付提交可安全推送到用户指定的 GitHub 仓库。
-- 影响范围：`README.md`、`.dev.vars.example`、Go/Wasm 部署与调用示例、文档验证测试
-- 实际修改：
-- 垂直验证：
-- 失败与修复：
-- 剩余风险：
+- 影响范围：`README.md`、`.env.example`、`.dev.vars.example`、`scripts/check-docs.mjs`、`package.json`、`goal-1/tasks.md`
+- 实际修改：新增完整中文 README，分别覆盖原生 Go 服务器和标准 Go/Wasm Worker 的安装、三个 secret、Cloudflare 权限、构建、部署、本地运行与 HTTPS 要求；列出全部公开端点、curl 示例以及 OpenAI、Anthropic、Gemini JavaScript SDK 示例；说明实时纯短名目录、冲突规则、各协议 SSE 差异、工具调用闭环、1 MiB 正文限制、错误排查、密钥轮换和部署后 live smoke。新增服务器与 Worker 的安全占位环境文件；新增无第三方依赖的文档检查器，验证必需章节/端点、围栏、8 个 curl JSON、4 个 JavaScript 代码块、占位配置和凭据形态；将文档检查接入统一 `verify`。
+- 垂直验证：`npm.cmd run check:docs` -> 8 个 curl JSON 与 4 个 JavaScript SDK 代码块全部通过语法和结构检查；`npm.cmd run verify` -> 文档检查、gofmt、Worker JavaScript 语法、全部 Go/桥测试、全部 internal race、go vet、原生服务器构建、Go/Wasm 构建和 Wrangler dry-run 全部通过，上传 12435.85 KiB/gzip 2804.58 KiB；FastCtx 对完整项目扫描用户曾暴露的 Account ID 与长 `cfut_` Token 形态 -> 均 0 处；`git diff --check -- .` -> 通过。
+- 失败与修复：文档检查器首版把 JavaScript 围栏正则的换行与字符类多转义一层，导致真实存在的 SDK 示例被误判为缺失；修正 RegExp 构造后重新执行定向检查和完整质量门均通过。提交前 `git diff --cached --check` 发现 README 尾部多余空行，移除后复查通过。
+- 剩余风险：当前环境没有可安全使用的 Cloudflare 凭据，因此没有执行真实部署或部署后 live smoke；README 已明确列出部署后的最小验证步骤。Cloudflare 的模型、Neurons 费率和 RPM 例外会变化，文档标注了核验日期并链接官方动态页面。
 - 后续 task：最终 review
-- 阶段检查（仅触发时填写）：
+- 阶段检查（仅触发时填写）：本 task 修改统一 `verify` 质量门并形成两种运行时的公开部署契约；已通过完整 verify 定向复核全部既有代码、测试和双目标构建链，未发现文档接入造成的回归，无需回滚。
+- 100% 信心：是。Task 11 的全部验收条件均由文档自动检查、完整质量门、Worker 上传体积和全项目凭据扫描提供实际证据；唯一未执行的真实部署已按环境限制明确记录为最终 review/部署后事项，没有误报为已验证。
 
 ### 最终 Review: 需求到交付的完整审计
 - 状态：待处理
