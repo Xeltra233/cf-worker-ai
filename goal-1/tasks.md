@@ -49,15 +49,16 @@
 - 100% 信心：是。Task 4 的安全边界、无第三方运行时依赖、双目标构建、Workers Free 产物大小、两种本地运行方式、正文上限和并发安全均有实际命令或实跑证据；尚未实现的上游与流式行为明确属于 Task 5 及后续任务。
 
 ### Task 5: 实现 Go 版 Cloudflare 上游客户端和流式基础设施
-- 状态：待处理
+- 状态：已完成
 - 验收条件：用 Go 构造经文档确认的 Workers AI 请求，并确保同一上游客户端接口可由原生服务器和 Go/Wasm Worker 调用；实时读取 Text Generation 模型目录并建立短名到完整 ID 的请求级解析表，检测重复短名；可原生支持的请求/响应保持字段透传，不支持的协议走显式适配器；安全转发、超时/中断、模型解析、JSON/SSE 增量解析、usage/finish reason/tool call/error 规范化均有 Go 单元测试；将 Task 4 的 Worker 缓冲响应桥扩展为支持背压、客户端取消和逐块输出的 `ReadableStream`，不得把 SSE 整段缓冲后再返回；上游客户端允许独立请求并发执行，不以全局模型缓存或互斥锁串行化；不缓存或输出上游凭据。
 - 影响范围：Go 上游客户端、公共类型、模型与流式工具、Worker 流式响应桥、测试
-- 实际修改：
-- 垂直验证：
-- 失败与修复：
-- 剩余风险：
+- 实际修改：新增无第三方依赖的 `internal/cloudflareai`，固定只允许 Cloudflare `/ai/v1/chat/completions` 与 `/ai/v1/responses` 两个上游入口，独立设置目录/推理超时，响应体 EOF/Close 释放上下文，禁止重定向携带 Bearer Token；实时分页调用 `/ai/models/search?task=Text+Generation&include_deprecated=false&page=n&per_page=100`，只解析字符串型 `result[].name`，按最后一段生成纯短名，重复 full ID 去重、不同 full ID 短名冲突省略并返回 `ErrModelConflict`，每次解析重新请求且无全局缓存。新增有限大小且只接受单一值的 `jsonx`、支持任意分片/LF/CRLF/多行 data/comment/event/id/retry/`[DONE]`/EOF 尾事件的 `sse`，以及 usage、finish reason、tool-call delta 组装和不回显原始上游内容的错误规范化。新增可测试的 Go `workerbridge.ResponseWriter`；Worker JS 改用 `TransformStream`/`ReadableStream`，每次 Go `Write` 等待 `writer.write()` 实现背压，响应体取消与入站 `Request.signal` 都取消 Go request context 并打断待写流，构建配置显式启用 `enable_request_signal`。Wasm 构建会额外交叉编译全部共享运行时包并复制 `bridge.mjs`，race 门扩展至全部 `internal/...`。
+- 垂直验证：`npm run verify` -> Go 格式、两个 Worker JS 语法、全部 Go 测试、6 项 Node 流桥测试、全部 internal 包 race detector、`go vet`、原生服务器构建、共享包 Go/Wasm 交叉编译、Worker Wasm 构建和 Wrangler dry-run 全部通过；最终上传 5787.76 KiB/gzip 1638.05 KiB，低于 Free 3 MB gzip 限制。`go test -count=10 ./internal/cloudflareai ./internal/jsonx ./internal/normalize ./internal/sse ./internal/workerbridge` -> 10 轮全部通过。上游客户端测试 96 路并发推理与 48 路并发实时目录请求全部成功，目录调用数等于请求数，证明无静态缓存或全局串行锁；覆盖分页、空目录、重复、冲突、非字符串 name、异常分页、超时、取消、401/403、429/5xx 安全分类及跨域重定向不携带 Token。最终本地 Wrangler 实跑 160 路 GET/OPTIONS 混合并发 -> 0 失败、160 个 request ID 全部唯一，stdout/stderr 无 runtime/bridge 错误；Node 测试实际证明分块可读、写背压、响应 body cancel、入站 AbortSignal、1 MiB+1 正文边界与 null body。仓库 `cfut_` Token 模式扫描 -> 0 处；`git diff --check -- .` -> 通过。
+- 失败与修复：安全复核发现默认 `http.Client` 可能跟随重定向，改为隔离客户端并固定 `ErrUseLastResponse`，测试确认跨域目标收到 0 次请求；取消路径复核发现仅通知 Go context 仍可能让待写 Promise 等待运行时联动，改为入站 AbortSignal 同时 abort TransformStream writer，测试确认 pending write 立即拒绝；模型目录健壮性复核发现类型错误的单个 `name` 不应污染其他合法条目，改用 `json.RawMessage` 逐条只接受字符串。上述修正后重新执行完整质量门与最终 Wrangler 并发 smoke 均通过。
+- 剩余风险：Task 5 只建立公共基础设施，8 个公开业务路由仍按计划由 Task 6-9 从 501 占位逐个接入；本 task 未使用用户曾在对话暴露的真实凭据做新 live 调用，Cloudflare 当前 Model Search/Chat live 契约已有 Task 1 证据，完整协议与长时间 SSE 的线上行为留给 Task 10 最小 live smoke。标准 Go Wasm 在单 isolate 内仍是协作式 goroutine，并发安全不等于突破 Workers AI 账号/模型 RPM 或 isolate 资源限制。
 - 后续 task：Task 6
-- 阶段检查（仅触发时填写）：公共接口新增，完成后检查各协议适配器契约。
+- 阶段检查（仅触发时填写）：本 task 新增协议共享上游接口、错误/usage/tool/SSE 数据模型并修改 Worker 构建与响应链路；已定向核对 Task 6-9 的消费者契约，原生 Chat/Responses 可使用 raw JSON 请求与响应，Anthropic/Gemini 可复用显式规范化设施，动态短名冲突保持 404/409 边界；Task 4 的健康检查、安全路由、正文上限和双运行时并发通过最终 Wrangler smoke 与完整回归重新证明，无需回滚。
+- 100% 信心：是。Task 5 的每项验收条件均由定向单测、重复测试、race、Go/Wasm 双目标编译、Wrangler dry-run 或最终本地 Worker 实跑证据覆盖；已知动态上游与后续协议风险明确留在 Task 6-10，没有把未实现端点误报为完成。
 
 ### Task 6: 实现 OpenAI Completions 与 Chat Completions
 - 状态：待处理

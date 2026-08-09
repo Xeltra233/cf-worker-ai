@@ -5,13 +5,13 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
+	"context"
 	"errors"
 	"net/http"
-	"sort"
 	"syscall/js"
 
 	"github.com/xeltra233/cf-worker-ai/internal/gateway"
+	"github.com/xeltra233/cf-worker-ai/internal/workerbridge"
 )
 
 const bridgeHandlerName = "__cfWorkerAIHandle"
@@ -37,41 +37,6 @@ func (bindings workerBindings) getenv(name string) string {
 	}
 }
 
-type bufferedResponseWriter struct {
-	header http.Header
-	status int
-	body   bytes.Buffer
-}
-
-func newBufferedResponseWriter() *bufferedResponseWriter {
-	return &bufferedResponseWriter{header: make(http.Header)}
-}
-
-func (writer *bufferedResponseWriter) Header() http.Header {
-	return writer.header
-}
-
-func (writer *bufferedResponseWriter) WriteHeader(status int) {
-	if writer.status != 0 {
-		return
-	}
-	writer.status = status
-}
-
-func (writer *bufferedResponseWriter) Write(value []byte) (int, error) {
-	if writer.status == 0 {
-		writer.status = http.StatusOK
-	}
-	return writer.body.Write(value)
-}
-
-func (writer *bufferedResponseWriter) statusCode() int {
-	if writer.status == 0 {
-		return http.StatusOK
-	}
-	return writer.status
-}
-
 func main() {
 	bridgeHandler = js.FuncOf(dispatchRequest)
 	js.Global().Set(bridgeHandlerName, bridgeHandler)
@@ -79,32 +44,47 @@ func main() {
 }
 
 func dispatchRequest(_ js.Value, arguments []js.Value) any {
-	if len(arguments) != 3 || arguments[2].Type() != js.TypeFunction {
+	if len(arguments) != 3 || arguments[2].Type() != js.TypeObject {
 		return nil
 	}
 
-	resolve := arguments[2]
+	sink := jsResponseSink{value: arguments[2]}
 	request, bindings, err := safelyDecodeRequest(arguments[0], arguments[1])
 	if err != nil {
-		resolve.Invoke(encodeBridgeError())
+		sink.Fail()
 		return nil
 	}
 
-	go func() {
-		deferredResolve := true
-		defer func() {
-			if recover() != nil && deferredResolve {
-				resolve.Invoke(encodeBridgeError())
-			}
-		}()
+	requestContext, cancel := context.WithCancel(request.Context())
+	request = request.WithContext(requestContext)
+	cancelCallback := js.FuncOf(func(js.Value, []js.Value) any {
+		cancel()
+		return nil
+	})
+	if err := sink.setCancel(cancelCallback); err != nil {
+		cancelCallback.Release()
+		cancel()
+		sink.Fail()
+		return nil
+	}
 
-		response := newBufferedResponseWriter()
-		gateway.NewHandler(bindings.getenv).ServeHTTP(response, request)
-		deferredResolve = false
-		resolve.Invoke(encodeResponse(response))
+	go serveRequest(request, bindings, sink, cancel, cancelCallback)
+	return nil
+}
+
+func serveRequest(request *http.Request, bindings workerBindings, sink jsResponseSink, cancel context.CancelFunc, cancelCallback js.Func) {
+	response := workerbridge.NewResponseWriter(sink)
+	defer func() {
+		if recover() != nil {
+			response.Abort()
+		}
+		sink.clearCancel()
+		cancelCallback.Release()
+		cancel()
 	}()
 
-	return nil
+	gateway.NewHandler(bindings.getenv).ServeHTTP(response, request)
+	_ = response.Finish()
 }
 
 func safelyDecodeRequest(input, environment js.Value) (request *http.Request, bindings workerBindings, err error) {
@@ -218,29 +198,51 @@ func optionalStringProperty(value js.Value, name string) string {
 	return property.String()
 }
 
-func encodeResponse(response *bufferedResponseWriter) js.Value {
-	object := js.Global().Get("Object").New()
-	object.Set("status", response.statusCode())
-	object.Set("headers", encodeHeaders(response.header))
-	object.Set("body", encodeBytes(response.body.Bytes()))
-	return object
+type jsResponseSink struct {
+	value js.Value
 }
 
-func encodeHeaders(header http.Header) js.Value {
-	entries := js.Global().Get("Array").New()
-	names := make([]string, 0, len(header))
-	for name := range header {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+func (sink jsResponseSink) Start(status int, headers []workerbridge.Header) error {
+	_, err := callMethod(sink.value, "start", status, encodeHeaders(headers))
+	return err
+}
 
-	for _, name := range names {
-		for _, value := range header.Values(name) {
-			entry := js.Global().Get("Array").New()
-			entry.Call("push", name)
-			entry.Call("push", value)
-			entries.Call("push", entry)
-		}
+func (sink jsResponseSink) Write(chunk []byte) error {
+	promise, err := callMethod(sink.value, "write", encodeBytes(chunk))
+	if err != nil {
+		return err
+	}
+	return awaitPromise(promise)
+}
+
+func (sink jsResponseSink) Close() error {
+	promise, err := callMethod(sink.value, "close")
+	if err != nil {
+		return err
+	}
+	return awaitPromise(promise)
+}
+
+func (sink jsResponseSink) Fail() {
+	_, _ = callMethod(sink.value, "fail")
+}
+
+func (sink jsResponseSink) setCancel(callback js.Func) error {
+	_, err := callMethod(sink.value, "setCancel", callback)
+	return err
+}
+
+func (sink jsResponseSink) clearCancel() {
+	_, _ = callMethod(sink.value, "clearCancel")
+}
+
+func encodeHeaders(headers []workerbridge.Header) js.Value {
+	entries := js.Global().Get("Array").New()
+	for _, header := range headers {
+		entry := js.Global().Get("Array").New()
+		entry.Call("push", header.Name)
+		entry.Call("push", header.Value)
+		entries.Call("push", entry)
 	}
 	return entries
 }
@@ -251,18 +253,50 @@ func encodeBytes(value []byte) js.Value {
 	return encoded
 }
 
-func encodeBridgeError() js.Value {
-	body, _ := json.Marshal(map[string]any{
-		"error": map[string]string{
-			"code":    "internal_error",
-			"message": "Internal server error.",
-		},
-	})
-	response := newBufferedResponseWriter()
-	response.header.Set("Access-Control-Allow-Origin", "*")
-	response.header.Set("Cache-Control", "no-store")
-	response.header.Set("Content-Type", "application/json; charset=utf-8")
-	response.WriteHeader(http.StatusInternalServerError)
-	_, _ = response.Write(append(body, '\n'))
-	return encodeResponse(response)
+func callMethod(target js.Value, name string, arguments ...any) (result js.Value, err error) {
+	defer func() {
+		if recover() != nil {
+			result = js.Undefined()
+			err = errors.New("worker response bridge failed")
+		}
+	}()
+	if target.Type() != js.TypeObject && target.Type() != js.TypeFunction {
+		return js.Undefined(), errors.New("worker response bridge failed")
+	}
+	if target.Get(name).Type() != js.TypeFunction {
+		return js.Undefined(), errors.New("worker response bridge failed")
+	}
+	return target.Call(name, arguments...), nil
 }
+
+func awaitPromise(value js.Value) error {
+	completed := make(chan bool, 1)
+	resolved := js.FuncOf(func(js.Value, []js.Value) any {
+		completed <- true
+		return nil
+	})
+	rejected := js.FuncOf(func(js.Value, []js.Value) any {
+		completed <- false
+		return nil
+	})
+
+	promise, err := callMethod(js.Global().Get("Promise"), "resolve", value)
+	if err == nil {
+		_, err = callMethod(promise, "then", resolved, rejected)
+	}
+	if err != nil {
+		resolved.Release()
+		rejected.Release()
+		return err
+	}
+
+	success := <-completed
+	resolved.Release()
+	rejected.Release()
+	if !success {
+		return errors.New("worker response bridge failed")
+	}
+	return nil
+}
+
+var _ workerbridge.Sink = jsResponseSink{}

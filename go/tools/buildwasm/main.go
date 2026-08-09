@@ -26,18 +26,33 @@ func main() {
 		fatal(err)
 	}
 
+	wasmEnvironment := map[string]string{
+		"CGO_ENABLED": "0",
+		"GOARCH":      "wasm",
+		"GOCACHE":     cacheDirectory,
+		"GOOS":        "js",
+	}
+	compileSharedPackages := tooling.Command("go", []string{
+		"build",
+		"-trimpath",
+		"./internal/cloudflareai",
+		"./internal/gateway",
+		"./internal/jsonx",
+		"./internal/normalize",
+		"./internal/sse",
+		"./internal/workerbridge",
+	}, wasmEnvironment)
+	if err := compileSharedPackages.Run(); err != nil {
+		fatal(err)
+	}
+
 	command := tooling.Command("go", []string{
 		"build",
 		"-trimpath",
 		"-ldflags=-s -w",
 		"-o", filepath.Join(buildDirectory, "app.wasm"),
 		"./cmd/worker",
-	}, map[string]string{
-		"CGO_ENABLED": "0",
-		"GOARCH":      "wasm",
-		"GOCACHE":     cacheDirectory,
-		"GOOS":        "js",
-	})
+	}, wasmEnvironment)
 	if err := command.Run(); err != nil {
 		fatal(err)
 	}
@@ -49,11 +64,13 @@ func main() {
 	if err := copyFile(wasmRuntime, filepath.Join(buildDirectory, "wasm_exec.js")); err != nil {
 		fatal(err)
 	}
-	if err := copyFile(
-		filepath.Join(repositoryDirectory, "worker", "worker.mjs"),
-		filepath.Join(buildDirectory, "worker.mjs"),
-	); err != nil {
-		fatal(err)
+	for _, asset := range []string{"bridge.mjs", "worker.mjs"} {
+		if err := copyFile(
+			filepath.Join(repositoryDirectory, "worker", asset),
+			filepath.Join(buildDirectory, asset),
+		); err != nil {
+			fatal(err)
+		}
 	}
 }
 

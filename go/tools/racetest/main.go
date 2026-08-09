@@ -24,7 +24,7 @@ func main() {
 		fatal(err)
 	}
 
-	command := tooling.Command("go", []string{"test", "-race", "./internal/gateway"}, map[string]string{
+	command := tooling.Command("go", []string{"test", "-race", "./internal/..."}, map[string]string{
 		"CGO_ENABLED": "1",
 		"CC":          compiler,
 		"GOCACHE":     cacheDirectory,
