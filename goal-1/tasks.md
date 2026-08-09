@@ -1,0 +1,123 @@
+# 任务清单
+
+### Task 1: 核对官方文档并冻结兼容契约
+- 状态：已完成
+- 验收条件：记录 Cloudflare Workers AI OpenAI-compatible 端点、实时模型搜索、鉴权、模型格式、流式行为、Worker secrets、Workers Free 用量及速率配置的最新官方来源；形成公开路由、请求、响应、鉴权和错误契约；定义不带渠道前缀和厂商路径的纯短名动态目录与反向解析/冲突规则；建立各上游端点/模型的工具调用与原生协议支持矩阵，明确哪些字段可透传、哪些必须转换；消除实现所需的关键歧义。
+- 影响范围：`goal-1/input.md`、`goal-1/research.md`、`goal-1/plan.md`、`goal-1/tasks.md`
+- 实际修改：新增 `research.md` 冻结 8 个公开路由、三类下游鉴权、Cloudflare 上游 URL/模型搜索/secret 契约、请求响应与 SSE 转换、工具调用原生/适配边界、错误映射；将模型契约明确为实时拉取 `result[].name`、只输出最后一段纯短名、绝不添加 `[cf-worker-ai渠道] `、请求时反向解析且冲突返回 409；补充 Workers Free 10,000 Neurons/日、Text Generation 默认 300 RPM、按模型输入/输出 token 换算公式和算例；同步更新 `input.md` 与 `plan.md`。
+- 垂直验证：2026-08-09 对研究文件引用的 19 个 Cloudflare/OpenAI/Anthropic/Gemini 官方 URL 执行 `curl.exe -L ... --write-out %{http_code}` -> 全部 HTTP 200；FastCtx 定向检查 -> 公开端点关键词 21 处、纯短名/反向解析/冲突关键词 16 处、Free 用量/速率/429 证据 7 处；Cloudflare live Model Search -> 成功读取 `result[].name`，确认 `result[].id` 不是推理 ID；`gpt-oss-20b` Chat 强制工具调用及 tool result 回传 live probe -> 标准 `tool_calls` 与继续生成均成功；Responses 基本文本 live probe -> 成功，Responses 函数工具 live probe -> `gpt-oss-20b/120b` 均未形成可靠原生闭环；`goal-1` 通用 32 位十六进制 Account ID/`cfut_` Token 模式扫描 -> 0 处。
+- 失败与修复：直接回放 Cloudflare Chat 响应中的额外 `null`/只读字段会触发 5006，契约改为按角色规范化消息；Responses 原生函数工具最小请求出现 `invalid_prompt`/400，契约改为经已验证的 Chat tool path 转换；用户澄清渠道名不应拼进模型 ID，已同步修正为所有下游 JSON/SSE 只返回纯短名。
+- 剩余风险：Cloudflare 模型目录、模型级工具能力、Neurons 费率和例外速率会继续变化；运行时目录不缓存，Task 9 将按模型做最终 live 工具矩阵，Task 10 只引用官方动态用量表。模型不支持的能力仍由上游决定并规范化为明确错误。
+- 后续 task：Task 2
+- 阶段检查（仅触发时填写）：用户新增纯短名与用量解释要求改变当前验收条件，并影响 Task 4/5/9/10 的共享契约；已定向复核这些 task，Task 4/5/9 均覆盖实时目录、纯短名、冲突和泄露检查，Task 10 补充 Neurons/token 说明；无需回滚。
+- 100% 信心：是。Task 1 的全部验收条件均有官方文档、live probe 或定向静态检查证据；已知上游差异已写成实现边界，剩余动态风险已分配给 Task 9/10。
+
+### Task 2: 初始化 Worker 工程和质量门
+- 状态：待处理
+- 验收条件：建立最小 TypeScript Cloudflare Worker、Wrangler 配置、测试框架、类型检查、lint/format/build 脚本；本地健康检查测试和 Wrangler dry-run 通过。
+- 影响范围：工程清单、TypeScript/Wrangler/测试配置、入口文件、基础测试
+- 实际修改：
+- 垂直验证：
+- 失败与修复：
+- 剩余风险：
+- 后续 task：Task 3
+- 阶段检查（仅触发时填写）：
+
+### Task 3: 实现配置校验、外部鉴权和路由边界
+- 状态：待处理
+- 验收条件：严格读取 `CF_ACCOUNT_ID`、`CF_API_TOKEN`、`GATEWAY_API_KEY`；支持 OpenAI/Anthropic/Gemini 标准鉴权载体；健康检查、CORS、方法限制、正文上限、404/405 和安全错误格式均有测试；任何响应不泄露 secret。
+- 影响范围：配置、鉴权、中间件、路由、错误处理及其测试
+- 实际修改：
+- 垂直验证：
+- 失败与修复：
+- 剩余风险：
+- 后续 task：Task 4
+- 阶段检查（仅触发时填写）：配置格式和安全边界变更，完成后检查所有路由消费者。
+
+### Task 4: 实现 Cloudflare 上游客户端和流式基础设施
+- 状态：待处理
+- 验收条件：构造经文档确认的 Workers AI 请求；实时读取 Text Generation 模型目录并建立短名到完整 ID 的请求级解析表，检测重复短名；可原生支持的请求/响应保持字段透传，不支持的协议走显式适配器；安全转发、超时/中断、模型解析、JSON/SSE 增量解析、usage/finish reason/tool call/error 规范化均有单元测试；不缓存或输出上游凭据。
+- 影响范围：上游客户端、公共类型、模型与流式工具、测试
+- 实际修改：
+- 垂直验证：
+- 失败与修复：
+- 剩余风险：
+- 后续 task：Task 5
+- 阶段检查（仅触发时填写）：公共接口新增，完成后检查各协议适配器契约。
+
+### Task 5: 实现 OpenAI Completions 与 Chat Completions
+- 状态：待处理
+- 验收条件：`/v1/completions`、`/v1/chat/completions` 的非流式/流式响应兼容常用 OpenAI SDK；`/v1/models` 每次从 Cloudflare 拉取当前 Text Generation 模型，只返回不带渠道前缀和厂商路径的纯短名且不泄露完整上游 ID；文本、多轮消息、工具调用、usage、finish reason、动态短名解析/冲突和错误路径具备测试。
+- 影响范围：OpenAI 路由、转换器、响应流和集成测试
+- 实际修改：
+- 垂直验证：
+- 失败与修复：
+- 剩余风险：
+- 后续 task：Task 6
+- 阶段检查（仅触发时填写）：
+
+### Task 6: 实现 OpenAI Responses API
+- 状态：待处理
+- 验收条件：`/v1/responses` 支持常见 `input` 形式、instructions、工具调用、非流式输出对象和 Responses SSE 事件；ID、状态、usage、错误语义与取消行为有测试。
+- 影响范围：Responses 路由、双向转换器、事件流和集成测试
+- 实际修改：
+- 垂直验证：
+- 失败与修复：
+- 剩余风险：
+- 后续 task：Task 7
+- 阶段检查（仅触发时填写）：
+
+### Task 7: 实现 Anthropic Messages API
+- 状态：待处理
+- 验收条件：`/v1/messages` 支持 system/messages/content blocks、tool use/result、stop reasons、usage，以及完整 Anthropic SSE 事件顺序；常用 Anthropic SDK 鉴权和版本头可用；异常路径有测试。
+- 影响范围：Anthropic 路由、双向转换器、事件流和集成测试
+- 实际修改：
+- 垂直验证：
+- 失败与修复：
+- 剩余风险：
+- 后续 task：Task 8
+- 阶段检查（仅触发时填写）：
+
+### Task 8: 实现 Gemini GenerateContent API
+- 状态：待处理
+- 验收条件：Gemini `generateContent` 与 `streamGenerateContent` 支持 contents/systemInstruction、parts、function declarations/calls/responses、generationConfig、safety/finish reason/usage 映射；Header/Bearer/query Key 均有测试；JSON 与 SDK 常见流式模式可用。
+- 影响范围：Gemini 路由、双向转换器、流式输出和集成测试
+- 实际修改：
+- 垂直验证：
+- 失败与修复：
+- 剩余风险：
+- 后续 task：Task 9
+- 阶段检查（仅触发时填写）：
+
+### Task 9: 完成跨协议回归、安全和部署验证
+- 状态：待处理
+- 验收条件：跨协议集成矩阵覆盖全部公开端点；每种协议完成工具声明、工具调用、参数流式拼装、tool result 回传和继续生成的闭环测试；原生透传路径与转换路径分别验证；动态模型目录覆盖实时拉取、短名输出、完整 ID 不泄露、反向解析、重复冲突与上游失败；SSE 任意分片、客户端取消、上游超时/4xx/5xx、畸形 JSON、超限正文、错误 Key、secret 泄露扫描和 CORS 均通过；类型检查、lint、测试、构建和 Wrangler dry-run 全部通过；具备 Cloudflare 凭据时执行最小 live smoke test，否则记录为部署后验证项。
+- 影响范围：测试夹具、集成/安全测试、必要的缺陷修复、验证记录
+- 实际修改：
+- 垂直验证：
+- 失败与修复：
+- 剩余风险：
+- 后续 task：Task 10
+- 阶段检查（仅触发时填写）：部署链路和共享行为变更，执行定向跨协议检查。
+
+### Task 10: 编写部署与使用文档
+- 状态：待处理
+- 验收条件：README 说明 Cloudflare 权限、`wrangler secret put` 配置、部署、全部端点的 curl 与主流 SDK 示例、模型命名、流式差异、Workers Free Neurons 日额度与按模型 token 换算、限制、故障排查和密钥轮换；示例经自动检查且不含真实 secret。
+- 影响范围：`README.md`、`.dev.vars.example`、部署与调用示例、文档验证测试
+- 实际修改：
+- 垂直验证：
+- 失败与修复：
+- 剩余风险：
+- 后续 task：最终 review
+- 阶段检查（仅触发时填写）：
+
+### 最终 Review: 需求到交付的完整审计
+- 状态：待处理
+- 验收条件：按原始目标逐项检查代码、安全、配置、协议保真、错误处理、测试、构建、部署文档和回滚；所有已知高风险问题完成修缮；形成最终证据矩阵后才允许标记 goal 完成。
+- 影响范围：全项目及 `goal-1/tasks.md`
+- 实际修改：
+- 垂直验证：
+- 失败与修复：
+- 剩余风险：
+- 后续 task：无
+- 阶段检查（仅触发时填写）：全项目唯一必做总检查。
