@@ -134,12 +134,13 @@
 - 100% 信心：是。Task 11 的全部验收条件均由文档自动检查、完整质量门、Worker 上传体积和全项目凭据扫描提供实际证据；唯一未执行的真实部署已按环境限制明确记录为最终 review/部署后事项，没有误报为已验证。
 
 ### 最终 Review: 需求到交付的完整审计
-- 状态：待处理
+- 状态：已完成
 - 验收条件：按原始目标逐项检查代码、安全、配置、协议保真、错误处理、测试、构建、部署文档和回滚；确认远端为 `https://github.com/Xeltra233/cf-worker-ai`、推送分支和提交范围正确且无真实 secret；所有已知高风险问题完成修缮；形成最终证据矩阵后才允许标记 goal 完成。
 - 影响范围：全项目及 `goal-1/tasks.md`
-- 实际修改：
-- 垂直验证：
-- 失败与修复：
-- 剩余风险：
+- 实际修改：按原始输入建立最终证据矩阵并逐项复核当前源码：共享 Go `net/http` 核心同时提供原生服务器与标准 Go/Wasm Worker；三个运行时配置严格读取且不回显；Models、legacy Completions、Chat Completions、Responses、Anthropic Messages、Gemini GenerateContent/StreamGenerateContent 八条公开路由均已接入；推理前实时读取 Text Generation 目录并只向下游暴露纯短名；Chat 原生工具路径以及 Responses/Anthropic/Gemini 转换路径均有两请求工具闭环、流式参数拼装、取消、错误净化与并发测试。重新核对 Cloudflare 当前 OpenAI-compatible、secrets、Workers AI pricing/limits 和 Workers size 官方 Markdown，确认上游 base URL/Bearer、`secrets.required`、10,000 Neurons/日、00:00 UTC 重置、文本默认 300 RPM、例外模型 20 RPM 与 Workers Free gzip 3 MB 说明仍有效。生产实现无需修改；仅补全本最终 Review 记录。由于本地 Git 根目录还包含其他项目，未直接推送父仓库 `master`，而是用 `git format-patch` + 隔离临时仓库 `git am -p2` 保留本项目 11 个独立提交并移除 `cf-worker-ai/` 路径前缀，再推送目标仓库 `main`。
+- 垂直验证：源码/测试矩阵检查 -> 八个公开端点、三协议鉴权、原生/转换上游路径、动态目录、短名冲突、工具闭环、SSE、取消、错误和 CORS 均有当前生产代码与对应测试；`go test -count=10 ./internal/gateway` -> 10 轮通过；`go test -race -count=1 ./internal/...` -> 全部 internal 包 fresh race 通过；`npm.cmd run verify` -> 文档示例、gofmt、Worker JavaScript、全部 Go/桥测试、race、go vet、原生服务器构建、Go/Wasm 构建和 Wrangler dry-run 全通过，上传 12435.85 KiB/gzip 2804.58 KiB；`npm.cmd audit --audit-level=high` -> 0 vulnerabilities；`go mod verify; go list -m all` -> 仅项目自身 module；FastCtx 当前工作树及 `git log -p --all -- cf-worker-ai` 历史扫描用户曾暴露的 Account ID 与长 `cfut_` Token -> 均 0；导出仓库 `HEAD^{tree}` 与父仓库 `HEAD:cf-worker-ai` tree hash 均为 `fa2bf574aaff6d1e4c67471fff41f771d348173a`，证明首轮交付内容逐字一致且未包含未跟踪文件；`git push -u origin main` -> 成功；`git ls-remote` 与 GitHub Contents/Commits API -> `main` 可读、项目文件位于仓库根目录、无父仓库其他目录、无 `model_ids.txt`/`model_redirects.txt`，最终 Review 提交继续以 fast-forward 推送并复核远端。
+- 失败与修复：本机 Git 未安装可用的 `git subtree`，且沙箱禁止在父仓库 `.git` 新建临时分支；改用 `git format-patch` 导出本项目 11 个提交，在系统临时目录初始化隔离仓库并以 `git am -p2` 去掉父目录前缀，提交顺序与消息全部保留。临时仓库因沙箱文件所有者不同触发 Git dubious ownership，使用仅限该命令的 `safe.directory` 配置解决，未修改全局 Git 配置。首次 push 被网络沙箱拒绝，按授权在网络沙箱外重试后成功。未发现需要修复的生产代码缺陷。
+- 剩余风险：没有使用聊天中已暴露的 Cloudflare Token，也没有替用户部署生产 Worker；该 Token 应先在 Cloudflare 撤销并重建，然后按 README 设置三个 secret 并执行部署后 live smoke。具体模型的工具能力、Neurons 费率和 RPM 会随 Cloudflare 变化，运行时模型目录保持实时，README 链接官方动态页面且不承诺所有模型能力一致。
 - 后续 task：无
-- 阶段检查（仅触发时填写）：全项目唯一必做总检查。
+- 阶段检查（仅触发时填写）：全项目唯一必做总检查。范围覆盖需求、源码、安全、配置、协议、错误、并发、双运行时、依赖、构建、文档、凭据历史和 GitHub 交付；所有本地可验证项通过，唯一外部运行风险是需要用户轮换凭据后的真实 Cloudflare 部署，不需要回滚。
+- 100% 信心：是。原始需求中的 Go 实现、服务器与 Worker 双运行时、全部兼容端点、实时纯短名、工具闭环、高并发安全、三个环境 secret、Neurons/token 说明、文档和 GitHub 交付均有当前源码、fresh 测试、race、构建、官方资料、secret 历史扫描与远端 API 证据；没有已知高风险问题或未交付的必需代码。
