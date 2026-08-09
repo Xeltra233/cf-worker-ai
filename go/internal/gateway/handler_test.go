@@ -75,8 +75,8 @@ func TestProtectedRoutesAcceptProtocolCredentials(t *testing.T) {
 	}{
 		{name: "openai", target: "/v1/chat/completions", headers: http.Header{"Authorization": {"Bearer " + testGatewayKey}}, status: http.StatusBadRequest},
 		{name: "openai responses validation", target: "/v1/responses", headers: http.Header{"Authorization": {"Bearer " + testGatewayKey}}, status: http.StatusBadRequest},
-		{name: "anthropic header", target: "/v1/messages", headers: http.Header{"X-Api-Key": {testGatewayKey}}, status: http.StatusNotImplemented},
-		{name: "anthropic bearer", target: "/v1/messages", headers: http.Header{"Authorization": {"Bearer " + testGatewayKey}}, status: http.StatusNotImplemented},
+		{name: "anthropic header", target: "/v1/messages", headers: http.Header{"X-Api-Key": {testGatewayKey}}, status: http.StatusBadRequest},
+		{name: "anthropic bearer", target: "/v1/messages", headers: http.Header{"Authorization": {"Bearer " + testGatewayKey}}, status: http.StatusBadRequest},
 		{name: "gemini header", target: "/v1beta/models/gpt-oss-20b:generateContent", headers: http.Header{"X-Goog-Api-Key": {testGatewayKey}}, status: http.StatusNotImplemented},
 		{name: "gemini bearer", target: "/v1beta/models/gpt-oss-20b:generateContent", headers: http.Header{"Authorization": {"Bearer " + testGatewayKey}}, status: http.StatusNotImplemented},
 		{name: "gemini query", target: "/v1beta/models/gpt-oss-20b:generateContent?key=" + testGatewayKey, headers: http.Header{}, status: http.StatusNotImplemented},
@@ -155,6 +155,9 @@ func TestCommonHeadersAreApplied(t *testing.T) {
 	if response.Header().Get("X-Request-Id") == "" {
 		t.Error("X-Request-Id is empty")
 	}
+	if response.Header().Get("Request-Id") != response.Header().Get("X-Request-Id") {
+		t.Errorf("Request-Id = %q, X-Request-Id = %q", response.Header().Get("Request-Id"), response.Header().Get("X-Request-Id"))
+	}
 }
 
 func TestHandlerSupportsConcurrentRequests(t *testing.T) {
@@ -184,7 +187,7 @@ func TestHandlerSupportsConcurrentRequests(t *testing.T) {
 				}
 			case 2:
 				response = performRequest(handler, http.MethodPost, "https://gateway.example/v1/messages", http.Header{"X-Api-Key": {testGatewayKey}}, strings.NewReader("{}"))
-				if response.Code != http.StatusNotImplemented {
+				if response.Code != http.StatusBadRequest {
 					errorsChannel <- fmt.Errorf("authorized status %d", response.Code)
 					return
 				}

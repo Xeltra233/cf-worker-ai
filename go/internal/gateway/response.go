@@ -42,10 +42,11 @@ func applyCommonHeaders(header http.Header, requestID string) {
 	header.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, x-api-key, anthropic-version, anthropic-beta, x-goog-api-key")
 	header.Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
 	header.Set("Access-Control-Allow-Origin", "*")
-	header.Set("Access-Control-Expose-Headers", "x-request-id")
+	header.Set("Access-Control-Expose-Headers", "x-request-id, request-id")
 	header.Set("Access-Control-Max-Age", "86400")
 	header.Set("Cache-Control", "no-store")
 	header.Set("X-Request-Id", requestID)
+	header.Set("Request-Id", requestID)
 }
 
 func writePreflight(response http.ResponseWriter, requestID string) {
@@ -82,7 +83,7 @@ func safeErrorBody(requestID string, protocol Protocol, problem safeError) any {
 		return map[string]any{
 			"type": "error",
 			"error": map[string]any{
-				"type":    errorType(problem.Status),
+				"type":    anthropicErrorType(problem.Status),
 				"message": problem.Message,
 			},
 			"request_id": requestID,
@@ -98,6 +99,34 @@ func safeErrorBody(requestID string, protocol Protocol, problem safeError) any {
 			"code":    problem.Code,
 			"message": problem.Message,
 		}}
+	}
+}
+
+func anthropicErrorType(status int) string {
+	switch status {
+	case http.StatusBadRequest, http.StatusMethodNotAllowed, http.StatusUnsupportedMediaType, http.StatusUnprocessableEntity:
+		return "invalid_request_error"
+	case http.StatusUnauthorized:
+		return "authentication_error"
+	case http.StatusForbidden:
+		return "permission_error"
+	case http.StatusNotFound:
+		return "not_found_error"
+	case http.StatusConflict:
+		return "conflict_error"
+	case http.StatusRequestEntityTooLarge:
+		return "request_too_large"
+	case http.StatusTooManyRequests:
+		return "rate_limit_error"
+	case http.StatusGatewayTimeout:
+		return "timeout_error"
+	case 529:
+		return "overloaded_error"
+	default:
+		if status >= http.StatusInternalServerError {
+			return "api_error"
+		}
+		return "invalid_request_error"
 	}
 }
 

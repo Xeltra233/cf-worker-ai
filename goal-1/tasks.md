@@ -85,15 +85,17 @@
 - 100% 信心：是。Task 7 的验收条件均由官方契约、mock Cloudflare 双路径集成测试、重复测试、race、错误/取消/并发验证、双目标构建和最终本地 Worker 实跑覆盖；未执行的真实 Cloudflare 长流与模型能力矩阵已明确保留给 Task 10，没有把动态上游差异误报为完成。
 
 ### Task 8: 实现 Anthropic Messages API
-- 状态：待处理
+- 状态：已完成
 - 验收条件：`/v1/messages` 支持 system/messages/content blocks、tool use/result、stop reasons、usage，以及完整 Anthropic SSE 事件顺序；常用 Anthropic SDK 鉴权和版本头可用；异常路径有 Go 测试。
 - 影响范围：Go Anthropic 路由、双向转换器、事件流和集成测试
-- 实际修改：
-- 垂直验证：
-- 失败与修复：
-- 剩余风险：
+- 范围确认：本 task 仅把 `/v1/messages` 接入现有 Cloudflare OpenAI-compatible Chat 上游；支持字符串/文本 blocks、system、客户端自定义函数工具、tool choice、并行工具开关、tool_use/tool_result 闭环、采样/停止字段、usage、停止原因、非流式 Message 和 Anthropic 命名 SSE，并核对 `x-api-key`/Bearer、`anthropic-version`、`request-id` 与安全错误。服务端工具、thinking/签名、图片/PDF、容器、MCP 等无法保真能力明确返回 400；Gemini 路由保持 501，不在本轮实现。
+- 实际修改：新增 `anthropic_messages.go`，把 `/v1/messages` 从 501 接入请求级实时短名解析和 Cloudflare `/ai/v1/chat/completions`。请求侧支持缺省/显式 `2023-06-01` 版本、system 字符串或文本 blocks、user/assistant 文本、多轮消息、客户端 `custom` 函数工具、auto/any/tool/none tool choice、并行工具开关、历史 `tool_use`/`tool_result` ID 闭环、tool error 标记、max tokens、temperature/top-p/top-k、stop sequences 与 metadata user ID；按角色重建 Chat messages/tools，拒绝服务端工具、thinking、图片/文档、beta、缓存/MCP/容器和未知非空字段。响应侧重建纯短模型名的 Anthropic Message、text/tool_use blocks、usage、end_turn/max_tokens/tool_use/refusal/显式 stop_sequence，并过滤上游 ID 与 provider 字段。SSE 生成 `message_start`、严格 content block start/delta/stop、文本增量、并行函数参数 `input_json_delta`、`message_delta`、`message_stop` 和安全 `error` 事件，客户端取消继续中断上游。共享响应增加 `request-id` 头/CORS 暴露和 Anthropic 标准错误类型；Gemini 保持 501。
+- 垂直验证：2026-08-09 实际请求 Anthropic `messages/create.md`、streaming、errors 及 Cloudflare OpenAI-compatible Markdown -> 全部 HTTP 200，并核对 `custom` tools、none/tool choice、`input_json_delta`、事件顺序、错误类型、Bearer 上游与 `/ai/v1/chat/completions`。`go test -count=10 ./internal/gateway` -> 10 轮通过；11 个 Anthropic 顶层测试覆盖请求字段净化、非流式 text/tool/usage、两请求工具闭环、并行双工具参数分片、文本流 end_turn/max_tokens/stop_sequence、版本缺省/显式、错误 Key 之外的本地校验、服务端工具/thinking/图片拒绝、404/409、403/429/5xx/timeout、畸形 JSON/SSE、取消和 64 路并发实时目录+推理。`go test -race -count=1 ./internal/gateway` 与最终 `npm run verify` -> 全部 Go/Node 测试、全 internal race、gofmt、JavaScript 语法、go vet、原生服务器、共享 Go/Wasm 编译、Worker Wasm 和 Wrangler dry-run 全通过；最终上传 12295.94 KiB/gzip 2779.01 KiB，低于 Workers Free 3 MiB gzip 限制。最终本地 Wrangler Worker 使用仅含假凭据的临时配置执行 96 路 health/Anthropic 本地校验/Gemini 占位混合并发 -> 96 个请求符合 200/400/501、`request-id` 与 `x-request-id` 一致、96 个 ID 全唯一、无完整上游模型/Token 泄露，日志无 panic/runtime/bridge/error；临时配置和日志已删除。
+- 失败与修复：首次接入后旧 handler 测试仍预期 Anthropic 501，按新边界改为对空请求返回协议化 400；协议复核发现显式空版本、tool choice 中无效 name/parallel 组合不能静默忽略，补充严格校验与负向测试；停止语义复核发现上游若显式提供命中的 `stop_sequence` 应保留，扩展共享 Chat choice/stream 解析并新增流式验证。每次修正后均重跑重复测试、race 和完整质量门。
+- 剩余风险：本 task 未使用用户曾暴露的真实 Cloudflare 凭据；Cloudflare Chat 函数工具线上基本闭环已有 Task 1 证据，本轮以当前官方文档和 mock 上游验证 Anthropic 适配，真实模型的长流、模型级并行工具能力及 Cloudflare 是否始终返回命中 stop sequence 留给 Task 10 最小 live smoke。为保持 Anthropic block 生命周期合法，并行工具参数会按 block 顺序输出；第一个文本 block 实时流式，工具参数碎片保留但可能在上游完成工具调用后集中发送。服务端工具、thinking/签名和多模态仍明确 400，不伪造支持。
 - 后续 task：Task 9
-- 阶段检查（仅触发时填写）：
+- 阶段检查（仅触发时填写）：本 task 修改公共 handler 分派、共享 Chat choice/stream 解析和全协议响应头；已定向复核 OpenAI Chat/Completions/Responses 消费者、Gemini 占位、服务器与 Worker 构建和流桥。完整 verify、全 internal race、Wrangler dry-run、OpenAI 全量既有测试和最终 Worker 96 路混合并发均通过，无需回滚。
+- 100% 信心：是。Task 8 的验收条件均有当前官方契约、mock Cloudflare 非流式/流式集成测试、两请求工具闭环、重复测试、race、错误/取消/并发验证、双目标构建和最终本地 Worker 实跑证据；未做的真实模型长流与模型能力矩阵已明确留给 Task 10，没有把动态上游差异或不支持能力误报为完成。
 
 ### Task 9: 实现 Gemini GenerateContent API
 - 状态：待处理

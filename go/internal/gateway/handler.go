@@ -79,7 +79,7 @@ func (handler *Handler) ServeHTTP(response http.ResponseWriter, request *http.Re
 	}
 
 	switch route.ID {
-	case RouteModels, RouteChatCompletions, RouteCompletions, RouteResponses:
+	case RouteModels, RouteChatCompletions, RouteCompletions, RouteResponses, RouteAnthropicMessages:
 		client, err := handler.clientFactory(config)
 		if err != nil || client == nil {
 			writeSafeError(response, requestID, route.Protocol, safeErrors.Configuration)
@@ -94,6 +94,8 @@ func (handler *Handler) ServeHTTP(response http.ResponseWriter, request *http.Re
 			handleOpenAICompletions(response, request, requestID, body, client)
 		case RouteResponses:
 			handleOpenAIResponses(response, request, requestID, body, client)
+		case RouteAnthropicMessages:
+			handleAnthropicMessages(response, request, requestID, body, client)
 		}
 	default:
 		writeSafeError(response, requestID, route.Protocol, safeErrors.NotImplemented)

@@ -443,6 +443,7 @@ type chatCompletionChoice struct {
 	Content      *string
 	ToolCalls    []functionToolCall
 	FinishReason *string
+	StopSequence *string
 }
 
 type chatCompletionResult struct {
@@ -482,7 +483,11 @@ func parseChatCompletion(reader io.Reader) (chatCompletionResult, error) {
 		if err != nil {
 			return chatCompletionResult{}, err
 		}
-		choices = append(choices, chatCompletionChoice{Index: index, Content: content, ToolCalls: toolCalls, FinishReason: finish})
+		stopSequence, err := decodeUpstreamStopSequence(fields["stop_sequence"])
+		if err != nil {
+			return chatCompletionResult{}, err
+		}
+		choices = append(choices, chatCompletionChoice{Index: index, Content: content, ToolCalls: toolCalls, FinishReason: finish, StopSequence: stopSequence})
 	}
 	var usage *normalize.Usage
 	if rawUsage, found := object["usage"]; found {
@@ -492,6 +497,17 @@ func parseChatCompletion(reader io.Reader) (chatCompletionResult, error) {
 		}
 	}
 	return chatCompletionResult{Choices: choices, Usage: usage}, nil
+}
+
+func decodeUpstreamStopSequence(raw json.RawMessage) (*string, error) {
+	if isJSONNull(raw) {
+		return nil, nil
+	}
+	var value string
+	if json.Unmarshal(raw, &value) != nil || value == "" || containsUnsafeControl(value) {
+		return nil, normalize.InvalidUpstreamResponse()
+	}
+	return &value, nil
 }
 
 func parseUpstreamAssistantMessage(raw json.RawMessage) (*string, []functionToolCall, error) {
@@ -623,6 +639,7 @@ type chatStreamChoice struct {
 	ContentPresent bool
 	ToolCalls      []functionToolCallDelta
 	FinishReason   *string
+	StopSequence   *string
 }
 
 type chatStreamChunk struct {
@@ -681,6 +698,11 @@ func parseChatStreamChunk(data string) (chatStreamChunk, error) {
 			return chatStreamChunk{}, err
 		}
 		choice.FinishReason = finish
+		stopSequence, err := decodeUpstreamStopSequence(fields["stop_sequence"])
+		if err != nil {
+			return chatStreamChunk{}, err
+		}
+		choice.StopSequence = stopSequence
 		choices = append(choices, choice)
 	}
 	var usage *normalize.Usage
