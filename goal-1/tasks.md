@@ -98,15 +98,16 @@
 - 100% 信心：是。Task 8 的验收条件均有当前官方契约、mock Cloudflare 非流式/流式集成测试、两请求工具闭环、重复测试、race、错误/取消/并发验证、双目标构建和最终本地 Worker 实跑证据；未做的真实模型长流与模型能力矩阵已明确留给 Task 10，没有把动态上游差异或不支持能力误报为完成。
 
 ### Task 9: 实现 Gemini GenerateContent API
-- 状态：待处理
+- 状态：已完成
 - 验收条件：Gemini `generateContent` 与 `streamGenerateContent` 支持 contents/systemInstruction、parts、function declarations/calls/responses、generationConfig、safety/finish reason/usage 映射；Header/Bearer/query Key 均有 Go 测试；JSON 与 SDK 常见流式模式可用。
 - 影响范围：Go Gemini 路由、双向转换器、流式输出和集成测试
-- 实际修改：
-- 垂直验证：
-- 失败与修复：
-- 剩余风险：
+- 实际修改：新增 `gemini_generate.go`，把两个 Gemini 路由接入请求级实时短名解析和 Cloudflare `/ai/v1/chat/completions`。支持 `systemInstruction`、user/model 文本 parts、函数声明、函数调用与函数结果的完整历史转换；缺失 FunctionCall ID 时生成仅限当前请求的稳定 ID，并允许常见的按函数名回传结果。将 Gemini Schema 的 `OBJECT`/`STRING` 等类型递归规范为 JSON Schema 小写类型；映射 AUTO/ANY/NONE、允许函数集合、常用采样参数、候选数、停止序列、JSON MIME 和 token 上限；图片、文件、代码执行、搜索、缓存内容、自定义安全阈值、VALIDATED 及无法保真的响应 Schema 等明确返回 400。非流式重建纯短名 `modelVersion`、candidates、text/functionCall parts、STOP/MAX_TOKENS/SAFETY/OTHER 和 `usageMetadata`；流式以 Gemini SSE 输出独立 GenerateContentResponse，隐藏 OpenAI `[DONE]`，文本即时转发，函数参数完整组装为合法对象后才发出，并传播取消和安全错误。
+- 垂直验证：`go test -count=10 ./internal/gateway` -> 10 轮通过；定向测试覆盖 system/contents、大小写 Gemini Schema、工具筛选、无 ID 与显式 ID 两种函数闭环、generationConfig、非流式 response、Gemini SSE 文本与参数分片组装、Header/Bearer/query Key、模型缺失/冲突、429/上游鉴权/5xx、安全拒绝、取消以及 64 路实时目录+推理并发。`npm.cmd run verify` -> 全部 Go/Node 测试、全 internal race、gofmt、JavaScript 语法、go vet、原生服务器构建、共享 Go/Wasm 构建和 Wrangler dry-run 全通过；最终上传 12435.85 KiB/gzip 2804.58 KiB，低于 Workers Free 3 MiB gzip 限制。仅使用假凭据的本地 Worker 混合请求 96 路并发 -> 0 失败、96 个 request ID 全部唯一；日志无 panic/runtime/bridge 异常，临时进程和日志已清理。
+- 失败与修复：首个流式工具测试夹具对 JSON 参数片段进行了过度转义，导致网关按设计返回安全 502；改为由 `json.Marshal` 生成上游 SSE 数据后测试通过。首次 Worker 并发探针在旧 Windows PowerShell 中未加载 `System.Net.Http`，该次结果判为无效并改用 Node 原生 `fetch` 重新执行，得到 96/96 成功。协议复核发现 Gemini `parameters.type` 常用大写枚举不能直接作为 OpenAI JSON Schema，补充递归类型规范化和回归测试后重新运行完整质量门。
+- 剩余风险：本 task 未再次使用用户曾暴露的真实 Cloudflare 凭据；Cloudflare Chat 函数工具的基本线上闭环已有 Task 1 证据，但具体模型的并行工具、长流和安全拦截细节仍由模型决定，留给 Task 10 的最小 live matrix。标准 Go Wasm 仍是 isolate 内协作式 goroutine，并发安全不代表突破账号/模型 RPM 或 Neurons 配额。
 - 后续 task：Task 10
-- 阶段检查（仅触发时填写）：
+- 阶段检查（仅触发时填写）：本 task 修改公共 handler 分派、Gemini 错误状态和共享 Chat/SSE 消费路径；已定向复核 OpenAI、Anthropic、服务器与 Worker 构建链。完整 verify、全 internal race、重复测试及最终 Worker 96 路混合并发均通过，无需回滚。
+- 100% 信心：是。Task 9 的全部验收条件均有当前冻结官方契约、mock Cloudflare 双向集成测试、两请求函数闭环、重复测试、race、双目标构建、Wrangler dry-run 和本地 Worker 并发实跑证据；真实模型差异明确留给 Task 10。
 
 ### Task 10: 完成跨协议回归、安全和部署验证
 - 状态：待处理

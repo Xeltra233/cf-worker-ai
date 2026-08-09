@@ -77,9 +77,9 @@ func TestProtectedRoutesAcceptProtocolCredentials(t *testing.T) {
 		{name: "openai responses validation", target: "/v1/responses", headers: http.Header{"Authorization": {"Bearer " + testGatewayKey}}, status: http.StatusBadRequest},
 		{name: "anthropic header", target: "/v1/messages", headers: http.Header{"X-Api-Key": {testGatewayKey}}, status: http.StatusBadRequest},
 		{name: "anthropic bearer", target: "/v1/messages", headers: http.Header{"Authorization": {"Bearer " + testGatewayKey}}, status: http.StatusBadRequest},
-		{name: "gemini header", target: "/v1beta/models/gpt-oss-20b:generateContent", headers: http.Header{"X-Goog-Api-Key": {testGatewayKey}}, status: http.StatusNotImplemented},
-		{name: "gemini bearer", target: "/v1beta/models/gpt-oss-20b:generateContent", headers: http.Header{"Authorization": {"Bearer " + testGatewayKey}}, status: http.StatusNotImplemented},
-		{name: "gemini query", target: "/v1beta/models/gpt-oss-20b:generateContent?key=" + testGatewayKey, headers: http.Header{}, status: http.StatusNotImplemented},
+		{name: "gemini header", target: "/v1beta/models/gpt-oss-20b:generateContent", headers: http.Header{"X-Goog-Api-Key": {testGatewayKey}}, status: http.StatusBadRequest},
+		{name: "gemini bearer", target: "/v1beta/models/gpt-oss-20b:generateContent", headers: http.Header{"Authorization": {"Bearer " + testGatewayKey}}, status: http.StatusBadRequest},
+		{name: "gemini query", target: "/v1beta/models/gpt-oss-20b:generateContent?key=" + testGatewayKey, headers: http.Header{}, status: http.StatusBadRequest},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
