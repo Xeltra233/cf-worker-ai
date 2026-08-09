@@ -73,15 +73,16 @@
 - 100% 信心：是。Task 6 的每项验收条件均由 mock Cloudflare 集成测试、重复测试、race、双目标构建、Wrangler dry-run 或本地 Worker 实跑证据覆盖；已知 live 模型差异和未实现协议明确分配给后续 task，没有把 501 端点误报为完成。
 
 ### Task 7: 实现 OpenAI Responses API
-- 状态：待处理
+- 状态：已完成
 - 验收条件：`/v1/responses` 支持常见 `input` 形式、instructions、工具调用、非流式输出对象和 Responses SSE 事件；ID、状态、usage、错误语义与取消行为有 Go 测试。
 - 影响范围：Go Responses 路由、双向转换器、事件流和集成测试
-- 实际修改：
-- 垂直验证：
-- 失败与修复：
-- 剩余风险：
+- 实际修改：新增 `openai_responses.go`，把共享 handler 的 `/v1/responses` 从 501 接入 Cloudflare 客户端。字符串 input、纯文本 message items、instructions、`previous_response_id` 的无工具请求经请求级短名解析后原生调用 `/ai/v1/responses`；响应对象和任意分片 SSE 均解析后重写纯短名、规范化 Responses usage、过滤 Cloudflare/provider/debug 字段并以 64 层递归上限防御异常嵌套。函数 tools、扁平 Responses tool choice、parallel tool calls、历史 `function_call`/`function_call_output` 与 `call_id` 转换到已验证的 Chat Completions 路径，重建非流式 message/function_call output 和流式 lifecycle、content part、文本 delta/done、函数参数 delta/done、output item done、completed/incomplete/error 事件；客户端取消继续沿 request context 中断上游。translated tool path 明确拒绝 `previous_response_id`、store=true、内建工具、图片/文件输入和无法保真的 text/truncation/obfuscation；Anthropic/Gemini 仍保持 501。新增独立 Responses 集成测试，覆盖两次工具闭环、并行双工具、原生与转换流、短名/供应商字段隐藏、状态/ID/usage、取消、模型冲突、错误和并发。
+- 垂直验证：2026-08-09 实际抓取 OpenAI 官方 `responses/methods/create.md`、Responses streaming events、function calling、streaming responses，以及 Cloudflare OpenAI-compatible 当前文档 -> 核对扁平函数工具、`function_call_output`/`call_id`、语义事件和 Cloudflare Responses base URL；`go test -count=10 ./internal/gateway` -> 10 轮全部通过；定向测试覆盖字符串/文本 items/instructions、原生 `previous_response_id`、原生非流式与任意分片 SSE、两次 function call/output 继续回答、双并行调用、tool choice、translated 文本与函数流、completed/incomplete、usage、401/403 类鉴权、429、timeout、5xx、畸形 JSON/SSE、取消、模型 404/409、内建工具拒绝及 64 路原生/转换并发；`npm run verify` -> gofmt、Worker JS 语法、全部 Go/Node 测试、全部 internal race、go vet、原生服务器构建、共享 Go/Wasm 编译、Worker Wasm 构建和 Wrangler dry-run 全部通过，上传 12161.19 KiB/gzip 2753.15 KiB；最终本地 Wrangler Worker 使用仅含假凭据的临时配置实跑 96 路 health/Responses/Anthropic 混合并发 -> 96 个请求全部符合 200/400/501、96 个 request ID 全唯一、响应无 `@cf/`/token，日志无 panic/runtime/bridge/error；临时配置、脚本、日志和官方文档缓存已删除；新 Responses 文件 `cfut_`/明文 Token 形态扫描 0 处，`git diff --check -- .` 通过。
+- 失败与修复：首次错误泄露测试把单字符 `{` 当成需禁止回显的完整上游错误体，导致测试误报；限制该断言只比较有辨识度的错误体后重新通过。安全复核发现通用原生响应净化递归没有显式深度边界，补上 64 层上限并重跑重复测试、race 和完整质量门。官方 streaming Response 示例包含 `input` 字段，最终白名单补入该标准字段后再次执行完整构建与 Worker 并发 smoke。Windows 无权限调用 `Get-NetTCPConnection` 只影响本地进程清理检查，改用只读 `netstat` 精确确认监听 PID/父进程链并安全停止本轮 Wrangler 进程，未影响产品代码或验证结果。
+- 剩余风险：本 task 没有再次使用用户曾暴露的真实 Cloudflare 凭据；Cloudflare 原生 Responses 基本文本契约已有 Task 1 live 证据，本轮以官方当前文档和 mock 上游完成协议验证，真实模型的长流、reasoning 事件及模型级工具能力留到 Task 10 最小 live smoke。函数工具经 Chat 转换，因此仍受所选动态模型的 Chat function-calling 能力约束；未来 OpenAI 新增的 Response 顶层字段会被安全省略而不是未经审查透传。
 - 后续 task：Task 8
-- 阶段检查（仅触发时填写）：
+- 阶段检查（仅触发时填写）：本 task 修改公共 handler 分派和共享 Go/Wasm 业务路径；已定向复核 Models/Chat/Completions 邻接消费者、服务器与 Worker 构建链、Worker 流桥以及 Anthropic/Gemini 占位路由。完整 verify、全 internal race、Wrangler dry-run 和最终 96 路本地 Worker 实跑证明相邻链路无回归；无需回滚。
+- 100% 信心：是。Task 7 的验收条件均由官方契约、mock Cloudflare 双路径集成测试、重复测试、race、错误/取消/并发验证、双目标构建和最终本地 Worker 实跑覆盖；未执行的真实 Cloudflare 长流与模型能力矩阵已明确保留给 Task 10，没有把动态上游差异误报为完成。
 
 ### Task 8: 实现 Anthropic Messages API
 - 状态：待处理

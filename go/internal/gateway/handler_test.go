@@ -74,7 +74,7 @@ func TestProtectedRoutesAcceptProtocolCredentials(t *testing.T) {
 		status  int
 	}{
 		{name: "openai", target: "/v1/chat/completions", headers: http.Header{"Authorization": {"Bearer " + testGatewayKey}}, status: http.StatusBadRequest},
-		{name: "openai responses pending", target: "/v1/responses", headers: http.Header{"Authorization": {"Bearer " + testGatewayKey}}, status: http.StatusNotImplemented},
+		{name: "openai responses validation", target: "/v1/responses", headers: http.Header{"Authorization": {"Bearer " + testGatewayKey}}, status: http.StatusBadRequest},
 		{name: "anthropic header", target: "/v1/messages", headers: http.Header{"X-Api-Key": {testGatewayKey}}, status: http.StatusNotImplemented},
 		{name: "anthropic bearer", target: "/v1/messages", headers: http.Header{"Authorization": {"Bearer " + testGatewayKey}}, status: http.StatusNotImplemented},
 		{name: "gemini header", target: "/v1beta/models/gpt-oss-20b:generateContent", headers: http.Header{"X-Goog-Api-Key": {testGatewayKey}}, status: http.StatusNotImplemented},
