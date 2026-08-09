@@ -76,6 +76,21 @@ Cloudflare API Token 至少需要当前账号的：
 
 ## 普通服务器部署
 
+### 容器部署
+
+仓库根目录提供了 `Dockerfile`，托管服务器可以直接按容器项目构建，不需要自动识别嵌套的 Go 模块：
+
+```bash
+docker build -t cf-worker-ai .
+docker run --rm -p 8080:8080 \
+  -e CF_ACCOUNT_ID="replace-with-cloudflare-account-id" \
+  -e CF_API_TOKEN="replace-with-new-cloudflare-api-token" \
+  -e GATEWAY_API_KEY="replace-with-random-gateway-key" \
+  cf-worker-ai
+```
+
+容器默认监听环境变量 `PORT` 指定的端口，未设置时为 `8080`。部署环境仍需以 Secret 方式注入三个必需配置，不要写进镜像或仓库。
+
 ### 1. 安装并构建
 
 ```bash
