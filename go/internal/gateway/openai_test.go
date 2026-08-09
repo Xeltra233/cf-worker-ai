@@ -583,7 +583,7 @@ func TestOpenAIUpstreamErrorsAreMappedWithoutLeaks(t *testing.T) {
 		wantStatus int
 		wantCode   string
 	}{
-		{name: "authentication", status: http.StatusForbidden, body: testFullModel + " " + testAPIToken, wantStatus: http.StatusBadGateway, wantCode: "upstream_authentication_error"},
+		{name: "access denied", status: http.StatusForbidden, body: testFullModel + " " + testAPIToken, wantStatus: http.StatusForbidden, wantCode: "upstream_access_denied"},
 		{name: "rate limit", status: http.StatusTooManyRequests, body: "secret rate details", wantStatus: http.StatusTooManyRequests, wantCode: "rate_limit_exceeded"},
 		{name: "server", status: http.StatusInternalServerError, body: testFullModel, wantStatus: http.StatusBadGateway, wantCode: "upstream_unavailable"},
 	} {
@@ -619,7 +619,7 @@ func TestOpenAIModelCatalogFailureIsSafe(t *testing.T) {
 	defer server.Close()
 	handler := openAITestHandler(t, server.URL, nil)
 	result := performRequest(handler, http.MethodGet, "https://gateway.example/v1/models", openAIRequestHeaders(), nil)
-	if result.Code != http.StatusBadGateway || !strings.Contains(result.Body.String(), `"code":"upstream_authentication_error"`) {
+	if result.Code != http.StatusForbidden || !strings.Contains(result.Body.String(), `"code":"upstream_access_denied"`) {
 		t.Fatalf("catalog failure = %d %q", result.Code, result.Body.String())
 	}
 	for _, forbidden := range []string{testFullModel, testAPIToken, testAccountID} {

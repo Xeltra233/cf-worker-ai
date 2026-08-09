@@ -459,7 +459,7 @@ func TestGeminiMapsModelAndUpstreamErrorsSafely(t *testing.T) {
 		{name: "missing model", catalog: []string{"@cf/vendor/other"}, wantStatus: http.StatusNotFound, wantCode: "NOT_FOUND"},
 		{name: "ambiguous model", catalog: []string{"@cf/one/live-model", "@cf/two/live-model"}, wantStatus: http.StatusConflict, wantCode: "FAILED_PRECONDITION"},
 		{name: "rate limit", catalog: []string{testFullModel}, upstream: http.StatusTooManyRequests, wantStatus: http.StatusTooManyRequests, wantCode: "RESOURCE_EXHAUSTED"},
-		{name: "upstream auth", catalog: []string{testFullModel}, upstream: http.StatusForbidden, wantStatus: http.StatusBadGateway, wantCode: "UNAVAILABLE"},
+		{name: "upstream access denied", catalog: []string{testFullModel}, upstream: http.StatusForbidden, wantStatus: http.StatusForbidden, wantCode: "PERMISSION_DENIED"},
 		{name: "upstream failure", catalog: []string{testFullModel}, upstream: http.StatusInternalServerError, wantStatus: http.StatusBadGateway, wantCode: "UNAVAILABLE"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

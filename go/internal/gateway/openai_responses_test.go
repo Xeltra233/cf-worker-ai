@@ -657,7 +657,7 @@ func TestOpenAIResponsesUpstreamErrorsAndMalformedDataAreSafe(t *testing.T) {
 		wantCode   string
 	}{
 		{name: "authentication 401", status: http.StatusUnauthorized, body: testFullModel + " " + testAPIToken, wantStatus: http.StatusBadGateway, wantCode: "upstream_authentication_error"},
-		{name: "authentication 403", status: http.StatusForbidden, body: testFullModel + " " + testAPIToken, wantStatus: http.StatusBadGateway, wantCode: "upstream_authentication_error"},
+		{name: "access denied 403", status: http.StatusForbidden, body: testFullModel + " " + testAPIToken, wantStatus: http.StatusForbidden, wantCode: "upstream_access_denied"},
 		{name: "rate limit", status: http.StatusTooManyRequests, body: "private rate details", wantStatus: http.StatusTooManyRequests, wantCode: "rate_limit_exceeded"},
 		{name: "server", status: http.StatusInternalServerError, body: testFullModel, wantStatus: http.StatusBadGateway, wantCode: "upstream_unavailable"},
 		{name: "malformed JSON", status: http.StatusOK, body: "{", wantStatus: http.StatusBadGateway, wantCode: "invalid_upstream_response"},

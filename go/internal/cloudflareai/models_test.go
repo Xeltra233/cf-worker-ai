@@ -132,7 +132,7 @@ func TestFetchCatalogRejectsUnsafeUpstreamResponses(t *testing.T) {
 			name:     "upstream authentication",
 			status:   http.StatusForbidden,
 			response: func(int) string { return "secret body @cf/vendor/full-model" },
-			wantKind: normalize.ErrorUpstreamAuth,
+			wantKind: normalize.ErrorUpstreamAccess,
 		},
 		{
 			name:     "malformed json",

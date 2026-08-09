@@ -73,6 +73,7 @@ func TestSafeProblemClassificationDoesNotEchoDetails(t *testing.T) {
 	secret := "secret-token @cf/vendor/full-model account-id"
 	for _, problem := range []*Problem{
 		FromUpstreamStatus(http.StatusUnauthorized),
+		FromUpstreamStatus(http.StatusForbidden),
 		FromUpstreamStatus(http.StatusTooManyRequests),
 		FromUpstreamStatus(http.StatusInternalServerError),
 		InvalidUpstreamResponse(),
@@ -82,7 +83,7 @@ func TestSafeProblemClassificationDoesNotEchoDetails(t *testing.T) {
 			t.Fatalf("problem leaked details: %#v", problem)
 		}
 	}
-	if got := FromUpstreamStatus(http.StatusForbidden); got.HTTPStatus != http.StatusBadGateway || got.Kind != ErrorUpstreamAuth {
+	if got := FromUpstreamStatus(http.StatusForbidden); got.HTTPStatus != http.StatusForbidden || got.Kind != ErrorUpstreamAccess || got.Code != "upstream_access_denied" {
 		t.Fatalf("forbidden mapping = %#v", got)
 	}
 }

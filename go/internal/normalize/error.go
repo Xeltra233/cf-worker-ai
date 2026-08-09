@@ -16,6 +16,7 @@ const (
 	ErrorTimeout        ErrorKind = "timeout"
 	ErrorCancelled      ErrorKind = "cancelled"
 	ErrorUpstreamAuth   ErrorKind = "upstream_authentication"
+	ErrorUpstreamAccess ErrorKind = "upstream_access_denied"
 	ErrorUpstream       ErrorKind = "upstream_unavailable"
 )
 
@@ -39,8 +40,10 @@ func FromUpstreamStatus(status int) *Problem {
 		return &Problem{Kind: ErrorInvalidRequest, HTTPStatus: http.StatusBadRequest, Code: "upstream_invalid_request", Message: "Upstream rejected the request."}
 	case http.StatusNotFound:
 		return &Problem{Kind: ErrorModelNotFound, HTTPStatus: http.StatusNotFound, Code: "model_not_found", Message: "Model was not found."}
-	case http.StatusUnauthorized, http.StatusForbidden:
+	case http.StatusUnauthorized:
 		return &Problem{Kind: ErrorUpstreamAuth, HTTPStatus: http.StatusBadGateway, Code: "upstream_authentication_error", Message: "Upstream authentication failed."}
+	case http.StatusForbidden:
+		return &Problem{Kind: ErrorUpstreamAccess, HTTPStatus: http.StatusForbidden, Code: "upstream_access_denied", Message: "Upstream denied the request."}
 	case http.StatusRequestTimeout, http.StatusGatewayTimeout:
 		return timeoutProblem()
 	case http.StatusTooManyRequests:

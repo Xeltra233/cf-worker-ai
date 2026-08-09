@@ -526,7 +526,7 @@ func TestAnthropicMapsModelAndUpstreamErrorsWithoutLeaks(t *testing.T) {
 		wantStatus int
 		wantType   string
 	}{
-		{name: "upstream auth", status: http.StatusForbidden, wantStatus: http.StatusBadGateway, wantType: "api_error"},
+		{name: "upstream access denied", status: http.StatusForbidden, wantStatus: http.StatusForbidden, wantType: "permission_error"},
 		{name: "rate limit", status: http.StatusTooManyRequests, wantStatus: http.StatusTooManyRequests, wantType: "rate_limit_error"},
 		{name: "server failure", status: http.StatusInternalServerError, wantStatus: http.StatusBadGateway, wantType: "api_error"},
 	} {
