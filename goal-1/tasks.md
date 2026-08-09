@@ -110,15 +110,16 @@
 - 100% 信心：是。Task 9 的全部验收条件均有当前冻结官方契约、mock Cloudflare 双向集成测试、两请求函数闭环、重复测试、race、双目标构建、Wrangler dry-run 和本地 Worker 并发实跑证据；真实模型差异明确留给 Task 10。
 
 ### Task 10: 完成跨协议回归、安全和部署验证
-- 状态：待处理
+- 状态：已完成
 - 验收条件：跨协议集成矩阵覆盖全部公开端点；每种协议完成工具声明、工具调用、参数流式拼装、tool result 回传和继续生成的闭环测试；原生透传路径与转换路径分别验证；动态模型目录覆盖实时拉取、短名输出、完整 ID 不泄露、反向解析、重复冲突与上游失败；SSE 任意分片、客户端取消、上游超时/4xx/5xx、畸形 JSON、超限正文、错误 Key、secret 泄露扫描和 CORS 均通过；执行并发批量请求、并发流、取消和 race detector 验证，区分网关并发安全与 Cloudflare 模型 RPM 限制；`gofmt`、`go vet`、`go test`、原生服务器构建、Go Wasm 构建和 Wrangler dry-run 全部通过；两种运行模式均执行 smoke test；具备 Cloudflare 凭据时执行最小 live smoke test，否则记录为部署后验证项。
 - 影响范围：Go 测试夹具、集成/安全测试、必要的缺陷修复、验证记录
-- 实际修改：
-- 垂直验证：
-- 失败与修复：
-- 剩余风险：
+- 实际修改：新增 `cross_protocol_test.go`，建立覆盖 `/health`、Models、legacy Completions、Chat Completions、Responses、Anthropic Messages 和两个 Gemini 路由的统一公开端点矩阵，并用上游调用计数证明基本 Responses 请求走 Cloudflare 原生 `/responses`，Chat/Completions/Anthropic/Gemini 走明确的 Chat 转换路径。补充 OpenAI Chat 两请求函数调用/结果/继续生成闭环；把既有 Responses、Anthropic、Gemini 工具闭环与四协议参数分片测试纳入总审计。新增 32 路 OpenAI Chat、转换 Responses、Anthropic、Gemini 混合并发流测试，上游 SSE 每个事件拆成三段写入并验证目标协议事件、纯短名、唯一 request ID 和真实并行；补充 Gemini timeout、畸形 JSON 与畸形 SSE 的协议化安全错误测试。生产代码无需修改。
+- 垂直验证：`go test -count=10 ./internal/gateway` -> 10 轮全部通过；`go test -race -count=1 ./internal/gateway` -> 通过，混合流测试观测到多个上游流同时活动。完整 `npm.cmd run verify` -> gofmt、Worker JS 语法、全部 Go/Node 测试、全 internal race、go vet、原生服务器构建、共享 Go/Wasm 构建和 Wrangler dry-run 全通过；上传 12435.85 KiB/gzip 2804.57 KiB，低于 Workers Free 3 MiB gzip 限制。当前原生二进制使用假凭据实跑 192 路 health/OPTIONS/OpenAI/Anthropic/Gemini/错误 Key 混合并发 -> 0 失败、192 个 request ID 全唯一，正文 1,048,576 字节进入协议校验返回 400、1,048,577 字节返回 413；本地 Worker 对同一矩阵实跑也为 192/192 成功和 ID 全唯一，正文边界同样为 400/413。两种日志均无 panic/runtime/bridge/secret，Worker 日志中的 Gemini query Key 未被记录。完整项目对用户曾暴露的 Account ID 和长 `cfut_` Token 模式扫描 -> 0 处；`go mod verify; go list -m all` -> 仅项目自身 module。
+- 失败与修复：统一矩阵首版把 Responses 输出项的公开 `msg_*` ID 当成必须隐藏的内部 ID，复核协议后修正测试断言，继续保留对完整模型 ID、Token 和上游 Chat 私有 ID 的禁止泄露检查。Gemini timeout mock 首版只等待请求 context，在 Windows `httptest.Server.Close` 上可能长期等待；按既有安全模式加入 250 ms 有界退出后，真实 20 ms 客户端超时仍稳定映射 504。两项均为测试夹具问题，未发现需要修改生产代码的跨协议缺陷。
+- 剩余风险：工作区和进程环境均没有可安全使用的 Cloudflare 凭据，因此本 task 没有执行真实上游 live smoke；该项明确作为部署后最小验证，不能用 mock 结果替代具体模型能力结论。网关自身已证明并发安全，但生产吞吐仍受 Workers isolate、账号/模型 RPM、Neurons 日额度和模型延迟约束；尚未执行真实 Cloudflare 部署。
 - 后续 task：Task 11
-- 阶段检查（仅触发时填写）：部署链路和共享行为变更，执行定向跨协议检查。
+- 阶段检查（仅触发时填写）：本 task 新增共享全路由与并发流消费者，未修改业务实现；通过完整 verify、全 internal race、原生服务器和 Worker 各 192 路实跑重新证明配置、鉴权、CORS、正文边界、协议路由及流桥无回归。Task 11 可在该已验证接口矩阵上编写部署与调用文档，无需回滚。
+- 100% 信心：是。Task 10 的每项本地可验证验收条件均有当前代码、既有协议定向测试、新增跨协议矩阵、重复测试、race、双目标构建或两种运行模式实跑证据；唯一未执行项是验收条件已明确允许在无凭据时记录为部署后验证的真实 Cloudflare live smoke。
 
 ### Task 11: 编写部署与使用文档
 - 状态：待处理
