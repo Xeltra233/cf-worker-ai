@@ -49,6 +49,7 @@ func main() {
 	command := tooling.Command("go", []string{
 		"build",
 		"-trimpath",
+		"-gcflags=all=-l",
 		"-ldflags=-s -w",
 		"-o", filepath.Join(buildDirectory, "app.wasm"),
 		"./cmd/worker",

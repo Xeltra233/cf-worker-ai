@@ -71,26 +71,23 @@ func TestProtectedRoutesAcceptProtocolCredentials(t *testing.T) {
 		name    string
 		target  string
 		headers http.Header
+		status  int
 	}{
-		{name: "openai", target: "/v1/chat/completions", headers: http.Header{"Authorization": {"Bearer " + testGatewayKey}}},
-		{name: "anthropic header", target: "/v1/messages", headers: http.Header{"X-Api-Key": {testGatewayKey}}},
-		{name: "anthropic bearer", target: "/v1/messages", headers: http.Header{"Authorization": {"Bearer " + testGatewayKey}}},
-		{name: "gemini header", target: "/v1beta/models/gpt-oss-20b:generateContent", headers: http.Header{"X-Goog-Api-Key": {testGatewayKey}}},
-		{name: "gemini bearer", target: "/v1beta/models/gpt-oss-20b:generateContent", headers: http.Header{"Authorization": {"Bearer " + testGatewayKey}}},
-		{name: "gemini query", target: "/v1beta/models/gpt-oss-20b:generateContent?key=" + testGatewayKey, headers: http.Header{}},
+		{name: "openai", target: "/v1/chat/completions", headers: http.Header{"Authorization": {"Bearer " + testGatewayKey}}, status: http.StatusBadRequest},
+		{name: "openai responses pending", target: "/v1/responses", headers: http.Header{"Authorization": {"Bearer " + testGatewayKey}}, status: http.StatusNotImplemented},
+		{name: "anthropic header", target: "/v1/messages", headers: http.Header{"X-Api-Key": {testGatewayKey}}, status: http.StatusNotImplemented},
+		{name: "anthropic bearer", target: "/v1/messages", headers: http.Header{"Authorization": {"Bearer " + testGatewayKey}}, status: http.StatusNotImplemented},
+		{name: "gemini header", target: "/v1beta/models/gpt-oss-20b:generateContent", headers: http.Header{"X-Goog-Api-Key": {testGatewayKey}}, status: http.StatusNotImplemented},
+		{name: "gemini bearer", target: "/v1beta/models/gpt-oss-20b:generateContent", headers: http.Header{"Authorization": {"Bearer " + testGatewayKey}}, status: http.StatusNotImplemented},
+		{name: "gemini query", target: "/v1beta/models/gpt-oss-20b:generateContent?key=" + testGatewayKey, headers: http.Header{}, status: http.StatusNotImplemented},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			response := performRequest(handler, http.MethodPost, "https://gateway.example"+test.target, test.headers, strings.NewReader("{}"))
-			if response.Code != http.StatusNotImplemented {
+			if response.Code != test.status {
 				t.Fatalf("status = %d, body = %q", response.Code, response.Body.String())
 			}
 		})
-	}
-
-	models := performRequest(handler, http.MethodGet, "https://gateway.example/v1/models", http.Header{"Authorization": {"Bearer " + testGatewayKey}}, nil)
-	if models.Code != http.StatusNotImplemented {
-		t.Fatalf("models status = %d", models.Code)
 	}
 }
 

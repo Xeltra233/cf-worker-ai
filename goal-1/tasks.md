@@ -61,15 +61,16 @@
 - 100% 信心：是。Task 5 的每项验收条件均由定向单测、重复测试、race、Go/Wasm 双目标编译、Wrangler dry-run 或最终本地 Worker 实跑证据覆盖；已知动态上游与后续协议风险明确留在 Task 6-10，没有把未实现端点误报为完成。
 
 ### Task 6: 实现 OpenAI Completions 与 Chat Completions
-- 状态：待处理
+- 状态：已完成
 - 验收条件：`/v1/completions`、`/v1/chat/completions` 的非流式/流式响应兼容常用 OpenAI SDK；`/v1/models` 每次从 Cloudflare 拉取当前 Text Generation 模型，只返回不带渠道前缀和厂商路径的纯短名且不泄露完整上游 ID；文本、多轮消息、工具调用、usage、finish reason、动态短名解析/冲突和错误路径具备 Go 测试。
 - 影响范围：Go OpenAI 路由、转换器、响应流和集成测试
-- 实际修改：
-- 垂直验证：
-- 失败与修复：
-- 剩余风险：
+- 实际修改：在共享 Go handler 中加入可测试的 Cloudflare 客户端工厂并仅分派本 task 的 Models、Chat Completions 与 legacy Completions，Responses/Anthropic/Gemini 保持安全 501。`GET /v1/models` 每次实时读取目录、稳定排序纯短名并省略冲突项；Chat 请求按角色重建消息，移除未知/null/只读字段，支持文本、多轮、常用采样、stop、JSON response format、函数 tools/tool choice、assistant tool call 与 tool result，动态把短名解析成完整上游 ID；非流式响应重建标准 OpenAI shape，流式增量解析任意 SSE 分片、校验工具参数闭合、逐 chunk 改写短名并保留单个 `[DONE]`，客户端取消沿 request context 中止上游。legacy Completions 支持字符串/字符串数组 prompt、echo、并发多 prompt、稳定 choice index、usage 汇总和 `text_completion` SSE；token ID prompt、工具字段及无法保真的 legacy 字段返回 400 `unsupported_feature`。上游 401/403、429、timeout、5xx、畸形 JSON/SSE 均转换为不含原始错误体的安全 OpenAI 错误。为给 Workers Free 上传限制留出余量，Worker Wasm 构建加入禁内联体积优化，gzip 从约 3057.56 KiB 降至 2711.65 KiB，原生服务器构建不受该参数影响。
+- 垂直验证：`go test -count=10 ./internal/gateway` -> 10 轮全部通过；定向测试覆盖两次 `/v1/models` 得到不同实时目录、稳定短名排序、冲突省略/409、缺失 404、完整 ID 不泄露、Chat 多轮与工具声明/调用/result 回传、usage/finish reason、SSE 半事件分片、工具参数增量、畸形流安全事件、取消、legacy 字符串与字符串数组、echo、多 prompt 并发、稳定 index、usage 汇总、token prompt/工具字段拒绝、403/429/5xx/timeout/畸形 JSON 及 64 路并发实时目录+推理；`go test -race -count=1 ./internal/gateway` 与统一 `npm run verify` -> 全部 Go/Node 测试、全部 internal race、gofmt、JavaScript 语法、go vet、原生服务器构建、共享包 Go/Wasm 编译、Worker Wasm 构建和 Wrangler dry-run 全通过；最终 Wrangler 上传 11960.34 KiB/gzip 2711.65 KiB。使用仅含假凭据的本地 Wrangler 实跑 -> `/health` 200、Chat 本地校验 400、Responses 501；96 路 Worker Chat 校验并发 0 失败、96 个 request ID 全部唯一，停止进程后日志定向扫描无 runtime/bridge/panic/error。仓库 `cfut_` Token 模式扫描 -> 0 处；临时 `.dev.vars` 和 smoke 脚本已删除，用户未跟踪的 `model_ids.txt`、`model_redirects.txt` 未修改也不纳入提交。
+- 失败与修复：首次完整 dry-run 的 gzip 约 3057.56 KiB，距离 3 MiB 上传线余量过小；仅对 Worker Wasm 构建启用 `-gcflags=all=-l` 后降至 2711.65 KiB，并重新执行 96 路本地 Worker 并发和完整质量门。timeout 测试中的 mock handler 在 Windows `httptest.Server.Close` 上等待连接，给 mock 增加有界退出后重新验证真实 20 ms 客户端 timeout 仍映射 504。流生命周期复核还补上了 finish 后额外 choice、未闭合工具调用、重复 usage 和 tool result 多余 `name` 的拒绝/清理，回归与 race 均通过。
+- 剩余风险：本 task 未使用用户曾暴露的真实凭据重复执行 Cloudflare live 推理；Model Search、Chat 工具闭环的线上契约已有 Task 1 live 证据，完整模型能力矩阵和双运行时 live smoke 留给 Task 10。函数工具、采样和 response format 的实际可用性仍由所选动态模型决定；网关并发安全不突破 Cloudflare 账号/模型 RPM、单 isolate CPU/内存或 Neurons 配额。Responses、Anthropic、Gemini 按 task 边界仍返回 501。
 - 后续 task：Task 7
-- 阶段检查（仅触发时填写）：
+- 阶段检查（仅触发时填写）：本 task 修改公共 handler 分派、共享错误体和 Worker 构建链路；已定向复核原生 server 与 Go/Wasm Worker 两个入口、Task 5 客户端/SSE/桥消费者、Task 7-9 的占位路由以及认证/正文/CORS 边界。完整 verify、race、Wrangler dry-run 和本地 Worker 实跑证明相邻链路无回归；后续协议可复用 OpenAI Chat 适配设施，无需回滚。
+- 100% 信心：是。Task 6 的每项验收条件均由 mock Cloudflare 集成测试、重复测试、race、双目标构建、Wrangler dry-run 或本地 Worker 实跑证据覆盖；已知 live 模型差异和未实现协议明确分配给后续 task，没有把 501 端点误报为完成。
 
 ### Task 7: 实现 OpenAI Responses API
 - 状态：待处理

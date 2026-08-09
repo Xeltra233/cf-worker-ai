@@ -65,17 +65,21 @@ func writeSafeError(response http.ResponseWriter, requestID string, protocol Pro
 		response.Header().Set(name, value)
 	}
 
-	var body any
+	body := safeErrorBody(requestID, protocol, problem)
+	writeJSON(response, requestID, problem.Status, body)
+}
+
+func safeErrorBody(requestID string, protocol Protocol, problem safeError) any {
 	switch protocol {
 	case ProtocolOpenAI:
-		body = map[string]any{"error": map[string]any{
+		return map[string]any{"error": map[string]any{
 			"message": problem.Message,
 			"type":    errorType(problem.Status),
 			"param":   nil,
 			"code":    problem.Code,
 		}}
 	case ProtocolAnthropic:
-		body = map[string]any{
+		return map[string]any{
 			"type": "error",
 			"error": map[string]any{
 				"type":    errorType(problem.Status),
@@ -84,18 +88,17 @@ func writeSafeError(response http.ResponseWriter, requestID string, protocol Pro
 			"request_id": requestID,
 		}
 	case ProtocolGemini:
-		body = map[string]any{"error": map[string]any{
+		return map[string]any{"error": map[string]any{
 			"code":    problem.Status,
 			"message": problem.Message,
 			"status":  geminiErrorStatus(problem.Status),
 		}}
 	default:
-		body = map[string]any{"error": map[string]any{
+		return map[string]any{"error": map[string]any{
 			"code":    problem.Code,
 			"message": problem.Message,
 		}}
 	}
-	writeJSON(response, requestID, problem.Status, body)
 }
 
 func errorType(status int) string {
