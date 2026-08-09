@@ -25,15 +25,16 @@
 - 100% 信心：是。Task 2 验收条件均由 `npm run verify` 的实际输出覆盖，已知环境差异和未实现边界已记录。
 
 ### Task 3: 实现配置校验、外部鉴权和路由边界
-- 状态：待处理
+- 状态：已完成
 - 验收条件：严格读取 `CF_ACCOUNT_ID`、`CF_API_TOKEN`、`GATEWAY_API_KEY`；支持 OpenAI/Anthropic/Gemini 标准鉴权载体；健康检查、CORS、方法限制、正文上限、404/405 和安全错误格式均有测试；任何响应不泄露 secret。
 - 影响范围：配置、鉴权、中间件、路由、错误处理及其测试
-- 实际修改：
-- 垂直验证：
-- 失败与修复：
-- 剩余风险：
+- 实际修改：新增 `config.ts` 严格校验 32 位十六进制 Account ID 与三个必需 secret，新增常量工作量 Key 比较及 OpenAI Bearer、Anthropic `x-api-key`/Bearer、Gemini `x-goog-api-key`/Bearer/`?key=` 鉴权，多个凭据不一致或格式错误时统一拒绝；新增 1 MiB `Content-Length` 与流式正文双重限制；新增完整路由表、404/405/501 区分、协议化安全错误、请求 ID、`no-store` 与全响应 CORS；`/health`、全局 `OPTIONS` 免配置和鉴权；Wrangler 配置声明三个 `secrets.required` 并生成强类型 Env；新增安全和路由测试，后续协议 task 可在该边界内替换当前 501 占位响应。
+- 垂直验证：`npm test -- health.test.ts security.test.ts router.test.ts` -> 3 个测试文件、32 项测试全部通过，覆盖全部 8 条规划路由、三协议所有标准鉴权载体、冲突/错误凭据、免密健康检查与预检、404/405、配置错误、1 MiB 实际正文上限、CORS 和 secret 不回显；`npm run lint` -> 通过；`npm run typecheck` -> Wrangler 正确生成三个必需 secret 的 `Env` 字段且两套 TypeScript 检查通过；`npm run verify` -> format、lint、typecheck、32 项测试、Wrangler dry-run 全部通过，产物 13.42 KiB/gzip 3.68 KiB；FastCtx 对仓库扫描用户曾暴露的 Account ID 与 `cfut_` Token 模式 -> 0 处；FastCtx 共享消费者检查 -> 新公共设施当前仅由入口与对应测试消费，未发现遗漏消费者。
+- 失败与修复：首次类型检查发现 Vitest `it.each` 对异构 Header 对象推断出含 `undefined` 的联合类型，改为显式 `HeadersInit[]` 与 tuple 测试表后重新执行 typecheck 和完整 verify 均通过；`secrets.required` 在未创建本地 secret 文件时由 Wrangler 输出预期警告，但不阻断测试或 dry-run，仓库未写入任何真实 secret。
+- 剩余风险：业务端点在 Task 4-8 接入真实上游前会在成功鉴权和正文校验后返回安全 501；当前 CORS 按公开 API 网关需求允许任意 Origin，但仍强制 API Key；后续 handler 必须复用已读取正文或调整入口以避免二次消费，并继续通过统一响应工具保证错误不泄密。
 - 后续 task：Task 4
-- 阶段检查（仅触发时填写）：配置格式和安全边界变更，完成后检查所有路由消费者。
+- 阶段检查（仅触发时填写）：本 task 新增 `secrets.required`、共享路由和错误/正文接口，已定向检查当前入口及全部测试消费者，并通过完整 typecheck/test/build；后续 Task 4-8 的协议 handler 尚不存在，无需回滚，接入时必须沿用 `RouteDefinition`、`GatewayConfig`、限流正文和安全响应契约。
+- 100% 信心：是。Task 3 的每项验收条件均有定向测试、类型生成、完整质量门或 secret 扫描证据；唯一未实现部分是明确属于后续 task 的真实业务转发，并以受鉴权保护的 501 安全占位隔离。
 
 ### Task 4: 实现 Cloudflare 上游客户端和流式基础设施
 - 状态：待处理
