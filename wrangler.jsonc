@@ -1,0 +1,6 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "cf-worker-ai-gateway",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-08",
+}

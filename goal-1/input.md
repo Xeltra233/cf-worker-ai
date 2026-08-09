@@ -28,3 +28,7 @@ neurons是什么
 ## 追加澄清
 
 你也没说清楚这个token和ner什么的之间怎么计算啊
+
+## 交付要求
+
+全部搞好推送到https://github.com/Xeltra233/cf-worker-ai

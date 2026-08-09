@@ -18,6 +18,7 @@
 - 工具调用：核对上游原生能力；协议与上游一致时优先原生透传，协议不一致时仅做必要转换，并验证工具定义、tool choice、并行调用、参数流式增量及 tool result 回传闭环。
 - 工程交付：TypeScript Worker、Wrangler 配置、自动化测试、README、环境变量示例和部署/调用说明。
 - 用量说明：记录 Workers Free 的 Neurons 日额度、Text Generation 默认请求速率与按模型换算 token 的方法；网关不把 Neurons 误写成固定 token 总量，也不自行施加与 Cloudflare 可能不一致的静态模型配额。
+- 交付：全部 task 完成并通过最终审计后，将仅包含本项目安全内容的提交推送到用户指定的 GitHub 仓库 `https://github.com/Xeltra233/cf-worker-ai`；推送前核对远端、分支、提交范围和 secret 扫描，不强制覆盖远端历史。
 
 ## 不在范围内
 
@@ -74,3 +75,4 @@
 - 每个 Task 独立提交，可使用普通 `git revert <commit>` 按任务回滚。
 - 配置与代码分离，回滚 Worker 版本不会修改 Cloudflare secrets。
 - 部署后如出现协议回归，可通过 Cloudflare Workers 版本回滚恢复上一部署；仓库内保留对应提交和验证证据。
+- GitHub 交付回滚：只使用普通新提交或 `git revert`，不执行强制推送；若远端分支历史与本地不一致，先停止并记录阻塞，不覆盖远端提交。

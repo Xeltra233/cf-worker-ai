@@ -13,15 +13,16 @@
 - 100% 信心：是。Task 1 的全部验收条件均有官方文档、live probe 或定向静态检查证据；已知上游差异已写成实现边界，剩余动态风险已分配给 Task 9/10。
 
 ### Task 2: 初始化 Worker 工程和质量门
-- 状态：待处理
+- 状态：已完成
 - 验收条件：建立最小 TypeScript Cloudflare Worker、Wrangler 配置、测试框架、类型检查、lint/format/build 脚本；本地健康检查测试和 Wrangler dry-run 通过。
-- 影响范围：工程清单、TypeScript/Wrangler/测试配置、入口文件、基础测试
-- 实际修改：
-- 垂直验证：
-- 失败与修复：
-- 剩余风险：
+- 影响范围：`package.json`、`package-lock.json`、`wrangler.jsonc`、`src/index.ts`、`test/health.test.ts`、`test/tsconfig.json`、`tsconfig.json`、`vitest.config.ts`、`eslint.config.mjs`、`.gitignore`、`.editorconfig`、`worker-configuration.d.ts`
+- 实际修改：建立 ES module Worker 骨架，暂只提供无 secret 依赖的 `GET /health` 和最小 404；按官方 Vitest 4 `cloudflareTest()` 插件与 `cloudflare:workers` integration test 建立健康检查；加入 Wrangler typegen、TypeScript strict 类型检查、ESLint flat config、Prettier、Vitest、Wrangler dry-run 和统一 `verify` 脚本；锁定 `@cloudflare/vitest-pool-workers`、Workers types、Wrangler、Vitest 4、TypeScript 5.9、ESLint 与 Prettier 的 lockfile；将 Wrangler 日志定向到被忽略的 `.wrangler/logs`。
+- 垂直验证：`npm install` -> 173 packages audited、0 vulnerabilities；`npm run format:check` -> 全部文件格式通过；`npm run lint` -> 通过；`npm run typecheck`（含 `wrangler types --include-runtime false` 和 root/test 两套 `tsc`）-> 通过；`npm test` -> 1 个 Worker 测试文件、1 个测试通过；`npm run build` -> Wrangler 4.120.0 dry-run 通过，上传包 0.38 KiB gzip 0.26 KiB、无 bindings；`npm run verify` -> 上述全部检查再次通过。
+- 失败与修复：首次安装最新版 TypeScript 7.0.2 与 `typescript-eslint` peer `<6.1.0` 冲突，改锁 TypeScript 5.9.3；`typescript@6.0.0` 在当前 registry 不存在，未使用 force/legacy-peer-deps；本机 workerd 尚支持到 `2026-08-08`，将兼容日期设为该最新可测试日期；默认 Wrangler 日志目录 EPERM，使用 `cross-env WRANGLER_LOG_PATH=.wrangler/logs` 定向到工作区忽略目录。
+- 剩余风险：业务鉴权、CORS、上游调用、动态模型目录和协议路由尚未实现，留给 Task 3 及后续任务；兼容日期需在本机 Wrangler/workerd 更新后再评估是否提升到当前日期；尚未执行真实 Cloudflare 部署或 GitHub 推送。
 - 后续 task：Task 3
-- 阶段检查（仅触发时填写）：
+- 阶段检查（仅触发时填写）：Task 2 修改了构建/部署链路和共享类型入口，定向复核 Task 3 的 secrets.required 入口、Task 4 的上游客户端类型依赖、Task 10 的部署命令与 GitHub 交付要求；当前骨架未提前实现这些行为，无需回滚。
+- 100% 信心：是。Task 2 验收条件均由 `npm run verify` 的实际输出覆盖，已知环境差异和未实现边界已记录。
 
 ### Task 3: 实现配置校验、外部鉴权和路由边界
 - 状态：待处理
@@ -102,7 +103,7 @@
 
 ### Task 10: 编写部署与使用文档
 - 状态：待处理
-- 验收条件：README 说明 Cloudflare 权限、`wrangler secret put` 配置、部署、全部端点的 curl 与主流 SDK 示例、模型命名、流式差异、Workers Free Neurons 日额度与按模型 token 换算、限制、故障排查和密钥轮换；示例经自动检查且不含真实 secret。
+- 验收条件：README 说明 Cloudflare 权限、`wrangler secret put` 配置、部署、全部端点的 curl 与主流 SDK 示例、模型命名、流式差异、Workers Free Neurons 日额度与按模型 token 换算、限制、故障排查和密钥轮换；示例经自动检查且不含真实 secret；最终交付提交可安全推送到用户指定的 GitHub 仓库。
 - 影响范围：`README.md`、`.dev.vars.example`、部署与调用示例、文档验证测试
 - 实际修改：
 - 垂直验证：
@@ -113,7 +114,7 @@
 
 ### 最终 Review: 需求到交付的完整审计
 - 状态：待处理
-- 验收条件：按原始目标逐项检查代码、安全、配置、协议保真、错误处理、测试、构建、部署文档和回滚；所有已知高风险问题完成修缮；形成最终证据矩阵后才允许标记 goal 完成。
+- 验收条件：按原始目标逐项检查代码、安全、配置、协议保真、错误处理、测试、构建、部署文档和回滚；确认远端为 `https://github.com/Xeltra233/cf-worker-ai`、推送分支和提交范围正确且无真实 secret；所有已知高风险问题完成修缮；形成最终证据矩阵后才允许标记 goal 完成。
 - 影响范围：全项目及 `goal-1/tasks.md`
 - 实际修改：
 - 垂直验证：

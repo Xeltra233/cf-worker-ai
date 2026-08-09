@@ -1,0 +1,35 @@
+{
+  "name": "cf-worker-ai-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cross-env WRANGLER_LOG_PATH=.wrangler/logs wrangler dev",
+    "deploy": "cross-env WRANGLER_LOG_PATH=.wrangler/logs wrangler deploy",
+    "cf-typegen": "cross-env WRANGLER_LOG_PATH=.wrangler/logs wrangler types --include-runtime false",
+    "typecheck": "npm run cf-typegen && tsc --noEmit -p tsconfig.json && tsc --noEmit -p test/tsconfig.json",
+    "lint": "eslint src test vitest.config.ts",
+    "format": "prettier --write src test package.json tsconfig.json wrangler.jsonc vitest.config.ts eslint.config.mjs",
+    "format:check": "prettier --check src test package.json tsconfig.json wrangler.jsonc vitest.config.ts eslint.config.mjs",
+    "test": "cross-env WRANGLER_LOG_PATH=.wrangler/logs vitest run",
+    "test:watch": "cross-env WRANGLER_LOG_PATH=.wrangler/logs vitest",
+    "build": "cross-env WRANGLER_LOG_PATH=.wrangler/logs wrangler deploy --dry-run --outdir dist",
+    "verify": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.20.3",
+    "@cloudflare/workers-types": "^5.20260809.1",
+    "@eslint/js": "^10.0.1",
+    "cross-env": "^10.1.0",
+    "eslint": "^10.8.1",
+    "globals": "^17.9.0",
+    "prettier": "^3.9.6",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.66.0",
+    "vitest": "^4.1.0",
+    "wrangler": "^4.120.0"
+  }
+}
