@@ -44,6 +44,21 @@
    - 页面标注最后更新 2026-08-07。
    - Text Generation 默认限制为每分钟 300 次请求；个别模型使用独立限制，不能把默认值宣称为所有模型的固定速率。
    - `@cf/moonshotai/kimi-k2.6`、`@cf/moonshotai/kimi-k2.7-code`、`@cf/zai-org/glm-5.2` 的标准 Workers AI 计费限制为每账号、每模型每分钟 20 次，并要求付费计费方式或预付 AI Gateway credits。
+10. [Select models now require the Workers Paid plan](https://developers.cloudflare.com/changelog/post/2026-07-28-models-require-workers-paid/)
+   - Cloudflare 于 2026-07-28 明确宣布 `kimi-k2.6`、`kimi-k2.7-code`、`glm-5.2` 不再属于 Workers Free 可调用范围。
+   - Workers Free 调用这三个模型会返回 HTTP 403、内部错误码 `5035`；该错误与日 Neurons 用尽时的 429 不同。
+   - 官方 docs 仓库记录显示该公告于 2026-07-29 合入，`glm-5.2` 的 `require_workers_paid=true` 模型属性于 2026-07-31 合入，因此本限制不是 2026-08-09 当日下午才写入文档的新变化。
+11. [Workers AI and AI Gateway unify model access and billing](https://developers.cloudflare.com/changelog/post/2026-08-07-workers-ai-unified-billing/)
+   - 自 2026-08-07 起，预付 AI Gateway credits 可访问上述三个 frontier 模型，不要求账号本身订阅 Workers Paid。
+   - REST 请求需要携带 `cf-aig-gateway-id`，且对应 gateway 的 Workers AI Billing 设置为 Unified billing；标准 Workers AI 计费路径仍按 Workers Free/Workers Paid 资格判断。
+12. 当前 Text Generation Free 范围快照
+   - 2026-08-09 的实时 Model Search 快照共 26 个 Text Generation 模型；逐一与 Cloudflare 官方模型 JSON 元数据核对，只有上述三个带 `require_workers_paid=true`，其余 23 个属于标准 Workers Free 可调用范围并共同消耗账号每日 10,000 Neurons。
+   - 23 个纯短名为：`gemma-sea-lion-v4-27b-it`、`deepseek-r1-distill-qwen-32b`、`gemma-2b-it-lora`、`gemma-4-26b-a4b-it`、`gemma-7b-it-lora`、`granite-4.0-h-micro`、`llama-3.1-8b-instruct-fp8`、`llama-3.2-11b-vision-instruct`、`llama-3.2-1b-instruct`、`llama-3.2-3b-instruct`、`llama-3.3-70b-instruct-fp8-fast`、`llama-4-scout-17b-16e-instruct`、`llama-guard-3-8b`、`llama-2-7b-chat-hf-lora`、`mistral-7b-instruct-v0.2-lora`、`mistral-small-3.1-24b-instruct`、`nemotron-3-120b-a12b`、`gpt-oss-120b`、`gpt-oss-20b`、`qwen2.5-coder-32b-instruct`、`qwen3-30b-a3b-fp8`、`qwq-32b`、`glm-4.7-flash`。
+   - Pricing 表是费率表，不等同于当前可调用目录；其中可能保留已弃用或不在实时 Text Generation 搜索结果中的条目。网关仍应实时返回目录，不把本快照变成运行时白名单。
+13. 同日下午成功与当前 403 的证据边界
+   - 当前官方直连返回的 `403/5035` 精确对应“模型要求 Workers Paid”，并非 Neurons 日额度耗尽；日额度耗尽对应 `429/4006`。
+   - 官方限制从 2026-07-28 已存在，Cloudflare 状态页在 2026-08-09 没有记录 Workers AI 资格判断事故，因此“当日下午成功”不支持把 `glm-5.2` 归入标准 Free 范围。
+   - 与成功现象相符的请求差异包括：请求曾携带 `cf-aig-gateway-id` 并走 Unified billing credits、实际发送的模型 ID 与界面显示不同、客户端命中 gateway 缓存，或 Cloudflare 边缘短时资格执行不一致。缺少当日下午原始请求头、最终模型 ID、响应头与 AI Gateway/Workers AI 日志时，只能保留这些候选解释，不能把任一项写成已证实原因。
 
 ### OpenAI
 

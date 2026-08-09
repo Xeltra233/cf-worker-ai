@@ -20,6 +20,8 @@
 - 用量说明：记录 Workers Free 的 Neurons 日额度、Text Generation 默认请求速率与按模型换算 token 的方法；网关不把 Neurons 误写成固定 token 总量，也不自行施加与 Cloudflare 可能不一致的静态模型配额。
 - 交付：全部 task 完成并通过最终审计后，将仅包含本项目安全内容的提交推送到用户指定的 GitHub 仓库 `https://github.com/Xeltra233/cf-worker-ai`；推送前核对远端、分支、提交范围和 secret 扫描，不强制覆盖远端历史。
 - 并发：网关不得用全局锁串行化请求，不在请求之间共享可变的模型目录或流状态；服务器由 Go HTTP 运行时并发处理请求，Cloudflare Workers 由 isolate 横向扩展，并明确区分网关自身并发能力与 Workers AI 每账号/每模型 RPM 上限。
+- 生产部署跟进：普通服务器提供根目录 `Dockerfile` 和最小构建上下文，避免托管环境误判根目录 Node 工程与嵌套 Go module；部署说明保持平台无关。上游 403 必须保留为各目标协议的 JSON 403，而不是统一改写为 502 后被外层代理替换成 HTML。不得据此加入任何模型分类、静态过滤或资格名单。
+- Free Plan 调查跟进：以 Cloudflare 当前模型元数据、模型页、定价/限制、变更记录和可验证的请求记录为依据，区分“模型出现在目录”“Free Workers AI 日额度可用”“模型要求 Workers Paid”“请求经 AI Gateway credits”等不同概念；调查同日下午成功与当前 403 是否源于规则/执行时点变化、不同请求路径、账号或 credits，而不把静态模型名单写进网关。
 
 ## 不在范围内
 
@@ -47,6 +49,7 @@
 4. 逐协议实现 OpenAI Chat/Completions、Responses、Anthropic Messages、Gemini Content API。
 5. 增加跨协议集成测试、安全负向测试和流式分片测试。
 6. 编写部署/配置/调用文档并进行最终完整审计。
+7. 对真实服务器部署执行 `/health`、模型目录与最小推理 live probe；发现代理层错误时，用 Cloudflare 官方端点直连区分网关、回源和上游状态，并只修复通用传输/协议问题。
 
 ## 风险
 
@@ -62,6 +65,7 @@
 - 标准 Go Wasm 可能因运行时体积超过 Workers Free 上传限制：构建时使用 `-trimpath` 和去符号参数并检查 Wrangler 实际 gzip 大小；若仍超限，改用 TinyGo，而不是降低网关功能。
 - 手写 Go/Wasm 桥必须正确处理 Request、Headers、正文、状态码和多值响应头，并且只向 Go 传递三个明确的 secret，禁止枚举或回显完整 Worker `env`；核心网关保持标准库接口和依赖注入，使绝大多数逻辑可由本机 `go test` 验证，并用本地 Wrangler 验证最终运行时资产。
 - Go 标准 `net/http.Handler` 必须保持无请求级全局可变状态；共享对象只允许不可变配置或并发安全的客户端。高并发的实际吞吐还受单 isolate CPU、Wasm 内存、上游模型 300 RPM 默认限制及个别模型 20 RPM 限制约束，不能把本地并发测试误写成无限吞吐承诺。
+- 外层代理可能替换源站 502/504 的响应体，使下游看到 HTML 而不是网关 JSON：对可明确分类的上游 4xx 保留对应 4xx 和安全协议错误体；不回显 Cloudflare 原始错误正文，也不把具体模型名称写入静态策略。
 
 ## 验证方案
 
@@ -74,6 +78,7 @@
 - 工具调用验证：每种公开协议至少覆盖工具声明、模型发起调用、参数拼装、客户端返回结果、模型继续回答的双请求闭环；原生透传与转换路径分别断言线上请求形态。
 - 部署配置检查：原生服务器可执行文件构建通过，`wrangler deploy --dry-run` 或当前 Wrangler 等价命令通过，两种产物中均不含真实密钥。
 - 最终验收：按原始需求逐项建立证据矩阵，确认文档示例可执行且全量测试通过。
+- 生产错误验收：使用真实域名验证 `/health`、`/v1/models` 和推理错误均到达 Go 网关；上游 403 在 OpenAI、Anthropic、Gemini 映射中分别保持 JSON 403/permission error/PERMISSION_DENIED，并确认目录仍为实时纯短名、无模型过滤。
 
 ## 回滚方案
 
