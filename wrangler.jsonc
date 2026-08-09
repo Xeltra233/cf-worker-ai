@@ -1,8 +1,11 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "cf-worker-ai-gateway",
-  "main": "src/index.ts",
+  "main": "./build/worker.mjs",
   "compatibility_date": "2026-08-08",
+  "build": {
+    "command": "npm run build:worker",
+  },
   "secrets": {
     "required": ["CF_ACCOUNT_ID", "CF_API_TOKEN", "GATEWAY_API_KEY"],
   },

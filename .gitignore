@@ -1,4 +1,6 @@
 node_modules/
+.gocache/
+build/
 dist/
 coverage/
 .wrangler/
